@@ -58,7 +58,7 @@ A free, Danish-language single-page web app where a Creator signs up with email 
 - **No app-level email in Phase 1** — the only emails are Keycloak's (verification, password reset), sent via **AWS SES** SMTP credentials. Cost is negligible ($0.10/1,000 emails; free tier and account credits cover Phase 1). Launch note: SES starts in sandbox mode (verified addresses only) — request production access early, per sending region.
 - **Danish UI with externalized strings from day one**; adding an English locale must be a content change, not a code change.
 - Content samples: image stored in the MediaStorage plus an optional URL of the original post; per-kit caps on count and file size.
-- **Deployment**: backend + Postgres + Keycloak in one docker-compose on a small VPS; the SPA ships as a static build (host chosen at ticket time).
+- **Deployment**: backend + Postgres + Keycloak in one docker-compose on a small VPS; the SPA is built by **GitHub Actions** and deployed to **AWS S3** static hosting. CI (GitHub Actions) boots the compose stack for tests, then ships the SPA build on success.
 
 ## Testing Decisions
 
