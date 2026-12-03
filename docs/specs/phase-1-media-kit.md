@@ -55,7 +55,7 @@ A free, Danish-language single-page web app where a Creator signs up with email 
 - **Kit states: draft and published.** No richer workflow.
 - **Handle allocation**: normalization is a pure rule set in the backend (lowercase, strip separators to single dashes, transliterate æ→ae, ø→oe, å→aa, reject reserved words); uniqueness is enforced by a database constraint; allocation is first-come-first-served and runs transactionally in the backend so two simultaneous signups cannot both take a handle.
 - **Ports**: `KitStore` (persist kit, enforce handle uniqueness) — implemented by Postgres via Diesel in the backend's compose stack; `MediaStorage` (store content-sample images) — implemented by backend-served local storage, swappable to object storage later without touching the domain.
-- **No app-level email in Phase 1** — the only emails are Keycloak's (verification, password reset) via a transactional SMTP provider chosen at ticket time.
+- **No app-level email in Phase 1** — the only emails are Keycloak's (verification, password reset), sent via **AWS SES** SMTP credentials. Cost is negligible ($0.10/1,000 emails; free tier and account credits cover Phase 1). Launch note: SES starts in sandbox mode (verified addresses only) — request production access early, per sending region.
 - **Danish UI with externalized strings from day one**; adding an English locale must be a content change, not a code change.
 - Content samples: image stored in the MediaStorage plus an optional URL of the original post; per-kit caps on count and file size.
 - **Deployment**: backend + Postgres + Keycloak in one docker-compose on a small VPS; the SPA ships as a static build (host chosen at ticket time).
