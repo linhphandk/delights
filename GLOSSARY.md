@@ -16,6 +16,10 @@ _Avoid_: company, advertiser, client
 A person offering their social-media audience for paid collaborations with **Brands**. At launch only **Nano Creators** and **Micro Creators**.
 _Avoid_: influencer, talent
 
+**Account**:
+A **Creator**'s login (email and password) that owns at most one **Media Kit**. An unowned kit has no Account.
+_Avoid_: user, member, signup
+
 **Nano Creator**:
 A **Creator** with roughly 1,000–10,000 followers.
 
