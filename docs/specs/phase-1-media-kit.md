@@ -8,7 +8,7 @@ Danish nano and micro Creators have no simple, professional way to present thems
 
 ## Solution
 
-A free, Danish-language single-page web app where a Creator signs up with email and password, builds one Media Kit — Instagram and TikTok sections with handles, self-reported stats, audience demographics, content samples (image upload plus link to the original post), and an optional per-deliverable price list in DKK — and shares it at a memorable, handle-based public URL (`/@handle`). The kit exposes no email; contact happens through links to the Creator's public social profiles. Everything runs on Supabase (auth, Postgres, storage).
+A free, Danish-language single-page web app where a Creator signs up with email and password, builds one Media Kit — Instagram and TikTok sections with handles, self-reported stats, audience demographics, content samples (image upload plus link to the original post), and an optional per-deliverable price list in DKK — and shares it at a memorable, handle-based public URL (`/@handle`). The kit exposes no email; contact happens through links to the Creator's public social profiles. The SPA talks to a Rust API backend through a typed client generated from its OpenAPI contract; authentication is Keycloak (self-hosted), the KitStore is Postgres behind the backend, and content-sample images are stored by the backend — all deployed together in one docker-compose.
 
 ## User Stories
 
@@ -47,25 +47,27 @@ A free, Danish-language single-page web app where a Creator signs up with email 
 
 ## Implementation Decisions
 
-- **Client-rendered React SPA** for everything, including public kit pages (ADR 0009 — known SEO cost accepted for MVP). Toolchain mirrors the founder's `noshi-front` conventions (ADR 0010): Vite, TypeScript, Tailwind 4, TanStack Query, react-hook-form, Radix Themes, Vitest, Playwright, husky. No orval — Supabase is the API.
-- **Supabase full platform** (ADR 0008): Auth (email + password, built-in verification and reset emails), Postgres (the KitStore), Storage (the MediaStorage).
-- **Auth sits at the inbound edge** (per the seam design): the SPA reads the Supabase session and passes the user ID inward; there is no auth port. Password policy and verification per NIST SP 800-63B-4 and OWASP ASVS 5.0.0 V6 as the configuration checklist for Supabase Auth.
-- **Publishing is gated on a verified email address.** Drafting is allowed unverified; the public link only works after verification. *(Default chosen by the agent during spec-writing; veto-able by the founder.)*
+- **Client-rendered React SPA** for everything, including public kit pages (ADR 0009 — known SEO cost accepted for MVP). Toolchain per the founder's `noshi-front` conventions (ADR 0011): Vite, TypeScript, Tailwind 4, TanStack Query, react-hook-form, Radix Themes, Vitest, Playwright, husky.
+- **Rust API backend** per the `noshi-back` conventions (ADR 0011): Diesel ORM, SQL migrations, Docker, OpenAPI served at `/api-docs`. The SPA consumes it through an **orval-generated typed client** — contract-first, the contract is checked into the repo.
+- **Authentication via Keycloak** (ADR 0012), self-hosted in the backend's docker-compose: the SPA runs the OIDC Authorization Code flow with PKCE; the backend verifies JWTs via Keycloak's published keys. Email verification and password reset are Keycloak features over SMTP. Keycloak's password policy is configured to NIST SP 800-63B-4 / OWASP ASVS 5.0.0 V6.
+- **Publishing is gated on a verified email address** — the backend checks the verified-email claim on the token. Drafting is allowed unverified; the public link only works after verification. *(Default chosen by the agent during spec-writing; veto-able by the founder.)*
 - **One kit per Account**; the kit's owner reference is **optional** — unowned kits are valid rows, groundwork for ADR 0005's pre-seeded claimable profiles. No claiming flow exists in Phase 1.
 - **Kit states: draft and published.** No richer workflow.
-- **Handle allocation**: normalization is a pure rule set (lowercase, strip separators to single dashes, transliterate æ→ae, ø→oe, å→aa, reject reserved words); uniqueness is enforced by a database constraint; allocation is first-come-first-served and runs transactionally database-side so two simultaneous signups cannot both take a handle.
-- **Ports**: `KitStore` (persist kit, enforce handle uniqueness) and `MediaStorage` (store content-sample images) — implemented by Supabase adapters. The SPA reaches Supabase through its client SDK; kit ownership is enforced by row-level security keyed to the authenticated user.
-- **No email capability in Phase 1** — Supabase Auth sends the only emails (verification, password reset).
+- **Handle allocation**: normalization is a pure rule set in the backend (lowercase, strip separators to single dashes, transliterate æ→ae, ø→oe, å→aa, reject reserved words); uniqueness is enforced by a database constraint; allocation is first-come-first-served and runs transactionally in the backend so two simultaneous signups cannot both take a handle.
+- **Ports**: `KitStore` (persist kit, enforce handle uniqueness) — implemented by Postgres via Diesel in the backend's compose stack; `MediaStorage` (store content-sample images) — implemented by backend-served local storage, swappable to object storage later without touching the domain.
+- **No app-level email in Phase 1** — the only emails are Keycloak's (verification, password reset) via a transactional SMTP provider chosen at ticket time.
 - **Danish UI with externalized strings from day one**; adding an English locale must be a content change, not a code change.
 - Content samples: image stored in the MediaStorage plus an optional URL of the original post; per-kit caps on count and file size.
+- **Deployment**: backend + Postgres + Keycloak in one docker-compose on a small VPS; the SPA ships as a static build (host chosen at ticket time).
 
 ## Testing Decisions
 
 - Greenfield: this spec *is* the prior art; the two seams below establish the patterns all later features must follow.
 - A good test observes external behavior only (what a user sees, or a pure function returns) — never component internals, no snapshot tests, no mocks of things we own.
-- **Seam 1 — E2E, Playwright against the running app with Supabase's local stack**: the golden path (signup → verify → build kit → upload image → publish → open `/@handle` logged-out and see the kit) plus the important side paths (handle collision error, reserved handle error, unknown handle "not found", unpublished kit hidden, unverified email cannot publish).
-- **Seam 2 — pure unit tests on handle normalization**: lowercase/strip/transliterate/reserved-word rules as plain input→output assertions (æøå cases explicitly included). No database, no mocks, runs in milliseconds.
-- CI boots the Supabase local stack, runs the SPA build, then both seams.
+- **Seam 1 — E2E, Playwright against the full compose stack** (SPA build + Rust backend + Postgres + Keycloak with an imported realm): the golden path (signup → verify → build kit → upload image → publish → open `/@handle` logged-out and see the kit) plus the important side paths (handle collision error, reserved handle error, unknown handle "not found", unpublished kit hidden, unverified email cannot publish).
+- **Seam 2 — pure unit tests on handle normalization, in Rust**: lowercase/strip/transliterate/reserved-word rules as plain input→output assertions (æøå cases explicitly included). No database, no mocks, runs in milliseconds.
+- Front-end component tests, where needed, follow the noshi-front conventions (Vitest + Testing Library + MSW against the orval client) — optional, never a substitute for the seams.
+- CI boots the compose stack and runs both seams; everything runs offline, no cloud credentials in CI.
 
 ## Out of Scope
 
@@ -73,10 +75,10 @@ A free, Danish-language single-page web app where a Creator signs up with email 
 - The claim flow and any profile pre-seeding (ADR 0005 — blocked on legal review).
 - Auto-imported stats or posts (ADR 0004 upgrade path).
 - Account deletion and data export (GDPR Art. 17 — **deliberately deferred by the founder; a known legal obligation from the first user, revisit before launch is advisable**).
-- Email sending of our own, admin UIs, team accounts, English locale, chat/messaging, any vetting.
+- App-level email sending, admin UIs, team accounts, English locale, chat/messaging, any vetting.
 
 ## Further Notes
 
 - Vocabulary follows `GLOSSARY.md` (Creator, Account, Media Kit, Nano/Micro Creator, Gifting etc.).
-- Decision record: ADRs 0001–0009 are binding context; this spec inherits all of them.
+- Decision record: the ADR series in `docs/adr/` is binding context (ADRs 0008 and 0010 were superseded and deleted — git history holds them); this spec inherits all current ADRs.
 - The spec is published as a repo file (`docs/specs/`) because no issue tracker is configured yet; it can be imported and labeled `ready-for-agent` when `/setup-matt-pocock-skills` has been run.
