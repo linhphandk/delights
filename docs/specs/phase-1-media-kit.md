@@ -47,7 +47,7 @@ A free, Danish-language single-page web app where a Creator signs up with email 
 
 ## Implementation Decisions
 
-- **Client-rendered React SPA** for everything, including public kit pages (ADR 0009 — known SEO cost accepted for MVP).
+- **Client-rendered React SPA** for everything, including public kit pages (ADR 0009 — known SEO cost accepted for MVP). Toolchain mirrors the founder's `noshi-front` conventions (ADR 0010): Vite, TypeScript, Tailwind 4, TanStack Query, react-hook-form, Radix Themes, Vitest, Playwright, husky. No orval — Supabase is the API.
 - **Supabase full platform** (ADR 0008): Auth (email + password, built-in verification and reset emails), Postgres (the KitStore), Storage (the MediaStorage).
 - **Auth sits at the inbound edge** (per the seam design): the SPA reads the Supabase session and passes the user ID inward; there is no auth port. Password policy and verification per NIST SP 800-63B-4 and OWASP ASVS 5.0.0 V6 as the configuration checklist for Supabase Auth.
 - **Publishing is gated on a verified email address.** Drafting is allowed unverified; the public link only works after verification. *(Default chosen by the agent during spec-writing; veto-able by the founder.)*
