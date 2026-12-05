@@ -3,9 +3,12 @@ services:
     build: ./backend
     environment:
       DATABASE_URL: postgres://delights:delights@postgres:5432/delights
+      KEYCLOAK_ISSUER: http://keycloak:8080/realms/delights
     depends_on:
       postgres:
         condition: service_healthy
+      keycloak:
+        condition: service_started
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
       interval: 5s
