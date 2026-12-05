@@ -46,8 +46,23 @@ services:
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
     volumes:
       - ./keycloak:/opt/keycloak/data/import
+    depends_on:
+      mailpit:
+        condition: service_started
     ports:
       - "8090:8080"
+
+  # Dev inbox: Keycloak sends verification and reset mail over SMTP to this
+  # catch-all instead of SES. In production the realm points at SES's SMTP
+  # endpoint instead; Keycloak's side of the contract is identical.
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+    ports:
+      - "8025:8025" # web inbox
+      - "1025:1025" # SMTP
 
   frontend:
     profiles: [full]
