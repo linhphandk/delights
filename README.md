@@ -15,6 +15,7 @@ docker compose up -d --build --wait
 - SPA: http://localhost:3000 (shows the live API health)
 - API: http://localhost:8080 (health + `/api-docs`)
 - Keycloak console: http://localhost:8090 (admin / admin)
+- Dev inbox: http://localhost:8025 — Mailpit catches every email Keycloak sends (verification, password reset). The realm's SMTP points at Mailpit in dev; production swaps in SES's SMTP endpoint.
 
 ## CI
 
