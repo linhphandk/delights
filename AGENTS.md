@@ -15,3 +15,7 @@ The five canonical triage roles with their default label strings (`needs-triage`
 ### Domain docs
 
 Single-context: `GLOSSARY.md` at the repo root, ADRs in `docs/adr/`. See `docs/agents/domain.md`.
+
+### Architecture
+
+Hexagonal (ports and adapters): domain rules stay in the core, free of Diesel, axum, and other IO types; infrastructure sits behind driven ports implemented by adapters. Call the `hexagonal-architecture` skill when designing or changing a module boundary.
