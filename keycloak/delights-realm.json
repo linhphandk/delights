@@ -22,7 +22,9 @@
           "consentRequired": false,
           "config": {
             "included.client.audience": "delights-spa",
-            "id.token.claim": "true"
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "access.token.claim": "true"
           }
         }
       ]
