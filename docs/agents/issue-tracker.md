@@ -12,6 +12,7 @@ Issues and specs for this repo live in Linear: team **outcast** (key `OUT`), pro
 - **Comment on an issue**: `save_comment` with `issueId` + `body`; pass `parentId` to reply in an existing thread.
 - **Apply / remove labels**: use `addLabels` / `removeLabels` — they preserve labels not mentioned. Prefer these over `save_issue`'s `labels` parameter when changing one label.
 - **Close**: post the explanation with `save_comment`, then `save_issue` with the terminal status (e.g. Done / Canceled).
+- **Status saves are flaky to verify**: `save_issue` takes `state` (not `status`) for the new status, returns the *pre-update* state, and reads back may lag. Always confirm with `get_issue` after saving — a Backlog answer means it did not take.
 - **Statuses and labels are team-scoped** and differ between teams: when unsure which values team outcast supports, call `list_issue_statuses` / `list_issue_labels` for that team before filtering or setting them.
 
 File issues only into team outcast in this workspace. Never file into another team or workspace.
