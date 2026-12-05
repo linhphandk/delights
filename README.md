@@ -19,3 +19,5 @@ docker compose up -d --build --wait
 ## CI
 
 Each repo gates its own checks (backend: rustfmt/clippy/cargo test; frontend: typecheck/vitest/build); this repo's CI boots the compose stack and runs the Playwright smoke test.
+
+The sub-repos are private, so this repo's CI clones them with a PAT stored as the `SUBMODULE_TOKEN` secret (fine-grained, Contents: read on delights-back and delights-front).
