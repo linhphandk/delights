@@ -29,7 +29,7 @@ A free, Danish-language single-page web app where a Creator signs up with email 
 15. As a Creator, I want to set a per-deliverable price list in DKK, so that Brands know what working with me costs.
 16. As a Creator, I want the price list optional, so that I can publish before I have decided my rates.
 17. As a Creator, I want my kit at a handle-based URL, so that the link is memorable enough to quote in a pitch.
-18. As a Creator, I want Danish characters in handles handled predictably (æ→ae, ø→oe, å→aa), so that my link survives being pasted anywhere on the internet.
+18. As a Creator, I want Danish characters in handles handled predictably (æ, ø, å kept as written, anything outside the allowlist rejected with an immediate error), so that my handle is exactly what I chose (ADR 0014 supersedes the original transliteration rule).
 19. As a Creator, I want an immediate error when my chosen handle is taken, so that I can pick another without wondering.
 20. As a Creator, I want handles to be first-come-first-served, so that whoever registered a handle keeps it.
 21. As a Creator, I want reserved words (login, admin, api, etc.) rejected as handles, so that the URL space stays sane.
@@ -53,7 +53,7 @@ A free, Danish-language single-page web app where a Creator signs up with email 
 - **Publishing is gated on a verified email address** — the backend checks the verified-email claim on the token. Drafting is allowed unverified; the public link only works after verification. *(Default chosen by the agent during spec-writing; veto-able by the founder.)*
 - **One kit per Account**; the kit's owner reference is **optional** — unowned kits are valid rows, groundwork for ADR 0005's pre-seeded claimable profiles. No claiming flow exists in Phase 1.
 - **Kit states: draft and published.** No richer workflow.
-- **Handle allocation**: normalization is a pure rule set in the backend (lowercase, strip separators to single dashes, transliterate æ→ae, ø→oe, å→aa, reject reserved words); uniqueness is enforced by a database constraint; allocation is first-come-first-served and runs transactionally in the backend so two simultaneous signups cannot both take a handle.
+- **Handle allocation**: the founder's rule set decides validity (lowercase-only, explicit character allowlist, reserved words, length bounds — ADR 0014; the spec's original strip-and-transliterate rule was reversed there); uniqueness is enforced by a database constraint; allocation is first-come-first-served and runs transactionally in the backend so two simultaneous signups cannot both take a handle.
 - **Ports**: `KitStore` (persist kit, enforce handle uniqueness) — implemented by Postgres via Diesel in the backend's compose stack; `MediaStorage` (store content-sample images) — implemented by backend-served local storage, swappable to object storage later without touching the domain.
 - **No app-level email in Phase 1** — the only emails are Keycloak's (verification, password reset), sent via **AWS SES** SMTP credentials. Cost is negligible ($0.10/1,000 emails; free tier and account credits cover Phase 1). Launch note: SES starts in sandbox mode (verified addresses only) — request production access early, per sending region.
 - **Danish UI with externalized strings from day one**; adding an English locale must be a content change, not a code change.
