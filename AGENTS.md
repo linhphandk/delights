@@ -22,4 +22,4 @@ Hexagonal (ports and adapters): domain rules stay in the core, free of Diesel, a
 
 ### Pull requests
 
-Small PRs: one reviewable slice each. A ticket spanning backend + frontend + orchestration opens separate PRs per repo, merged in dependency order.
+Small PRs: one reviewable slice each. A ticket spanning backend + frontend + orchestration opens separate PRs per repo, merged in dependency order. Within a repo, split rule-first slices (domain core, ports, migrations) from wiring slices (adapters, auth, routes) when the diff grows past one sitting; stack the wiring PR on the rules PR and retarget it after merge. Independent capabilities never share a slice: authentication is its own PR, not part of a feature's wiring.
