@@ -5,6 +5,9 @@ services:
       DATABASE_URL: postgres://delights:delights@postgres:5432/delights
       KEYCLOAK_ISSUER: http://localhost:8090/realms/delights
       KEYCLOAK_URL: http://keycloak:8080/realms/delights
+      MEDIA_DIR: /media
+    volumes:
+      - ./media:/media
     depends_on:
       postgres:
         condition: service_healthy
