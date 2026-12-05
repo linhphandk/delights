@@ -9,12 +9,22 @@ The backend (`backend/`) and frontend (`frontend/`) are git submodules pointing 
 ```sh
 git clone --recurse-submodules git@github.com:linhphandk/delights.git
 cd delights
-docker compose up -d --build --wait
+docker compose --profile full up -d --build --wait
 ```
 
 - SPA: http://localhost:3000 (shows the live API health)
 - API: http://localhost:8080 (health + `/api-docs`)
 - Keycloak console: http://localhost:8090 (admin / admin)
+
+## Local dev
+
+`docker compose up -d` starts only the dev deps (postgres + keycloak); run the backend and frontend natively:
+
+```sh
+docker compose up -d
+DATABASE_URL=postgres://delights:delights@localhost:5432/delights cargo run   # backend/
+npm run dev                                                                   # frontend/
+```
 
 ## CI
 

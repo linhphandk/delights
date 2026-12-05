@@ -1,5 +1,8 @@
 services:
+  # profile "full": only built for the fully containerized stack; plain
+  # `docker compose up` starts only the dev deps (postgres + keycloak).
   backend:
+    profiles: [full]
     build: ./backend
     environment:
       DATABASE_URL: postgres://delights:delights@postgres:5432/delights
@@ -47,6 +50,7 @@ services:
       - "8090:8080"
 
   frontend:
+    profiles: [full]
     build: ./frontend
     depends_on:
       backend:
