@@ -8,9 +8,11 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     steps:
+      - run: git config --global url."https://github.com/".insteadOf "git@github.com:"
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+          token: ${{ secrets.SUBMODULE_TOKEN }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
