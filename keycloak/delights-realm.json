@@ -2,6 +2,16 @@
   "realm": "delights",
   "enabled": true,
   "registrationAllowed": true,
+  "resetPasswordAllowed": true,
+  "smtpServer": {
+    "host": "mailpit",
+    "port": "1025",
+    "from": "noreply@delights.local",
+    "fromDisplayName": "Delights",
+    "auth": "false",
+    "ssl": "false",
+    "starttls": "false"
+  },
   "clients": [
     {
       "clientId": "delights-spa",
