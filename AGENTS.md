@@ -19,3 +19,7 @@ Single-context: `GLOSSARY.md` at the repo root, ADRs in `docs/adr/`. See `docs/a
 ### Architecture
 
 Hexagonal (ports and adapters): domain rules stay in the core, free of Diesel, axum, and other IO types; infrastructure sits behind driven ports implemented by adapters. Call the `hexagonal-architecture` skill when designing or changing a module boundary.
+
+### Pull requests
+
+Small PRs: one reviewable slice each. A ticket spanning backend + frontend + orchestration opens separate PRs per repo, merged in dependency order.
