@@ -42,6 +42,10 @@ _Avoid_: pitch, bid, proposal
 A **Creator**'s public, shareable page presenting their audience stats, content and rates — the unit of value a Creator distributes off-platform.
 _Avoid_: profile, portfolio, press kit
 
+**Handle**:
+A Media Kit's public URL name, shown as `/@handle` and chosen once by its Creator. Danish letters are kept as written; input outside the allowlist is rejected, never rewritten (ADR 0014).
+_Avoid_: username, nickname
+
 **Pre-seeded Profile**:
 A **Media Kit** created by the platform before its **Creator** has an account, so it can be **Claimed** rather than built.
 _Avoid_: scraped profile
