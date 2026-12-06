@@ -20,6 +20,10 @@ Single-context: `GLOSSARY.md` at the repo root, ADRs in `docs/adr/`. See `docs/a
 
 Hexagonal (ports and adapters): domain rules stay in the core, free of Diesel, axum, and other IO types; infrastructure sits behind driven ports implemented by adapters. Call the `hexagonal-architecture` skill when designing or changing a module boundary.
 
+### Frontend
+
+Only `frontend/src/pages/` call the API: pages own queries, mutations, and error-code mapping. `frontend/src/components/` are presentational — data and callbacks arrive as props, no API client imports.
+
 ### Pull requests
 
 Small PRs: one reviewable slice each. A ticket spanning backend + frontend + orchestration opens separate PRs per repo, merged in dependency order. Within a repo, split rule-first slices (domain core, ports, migrations) from wiring slices (adapters, auth, routes) when the diff grows past one sitting; stack the wiring PR on the rules PR and retarget it after merge. Independent capabilities never share a slice: authentication is its own PR, not part of a feature's wiring.
