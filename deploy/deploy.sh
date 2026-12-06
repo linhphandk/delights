@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Deploy the production API stack on the VM. Idempotent: pull the pinned
-# commits, rebuild changed images, wait for health, reload host Caddy, then
-# prune dangling images. The SPA is deployed by delights-front's workflow.
+# Deploy the VM's infrastructure from this repo: pull the pinned commits and
+# images, start the stack, reload host Caddy, prune. The backend image is built
+# and deployed by delights-back, the SPA by delights-front; this script only
+# pulls whatever tag `.env` names (default `latest`).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -18,8 +19,9 @@ git checkout main
 git pull --ff-only origin main
 git submodule update --init --recursive
 
-echo "==> building and starting the stack"
-docker compose -f docker-compose.prod.yml up -d --build --wait
+echo "==> pulling images and starting the stack"
+docker compose -f docker-compose.prod.yml pull
+docker compose -f docker-compose.prod.yml up -d --wait
 
 echo "==> reloading Caddy"
 sudo -n systemctl reload caddy

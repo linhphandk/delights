@@ -6,8 +6,10 @@ name: delights
 # (all published to 127.0.0.1). Copy deploy/.env.example to .env first.
 
 services:
+  # Built and pushed by delights-back's own workflow after its CI is green; the
+  # VM only ever pulls. Set BACKEND_TAG to a sha tag in .env to roll back.
   backend:
-    build: ./backend
+    image: ghcr.io/linhphandk/delights-back:${BACKEND_TAG:-latest}
     restart: unless-stopped
     environment:
       DATABASE_URL: postgres://delights:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/delights

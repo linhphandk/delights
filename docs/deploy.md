@@ -1,22 +1,28 @@
 # Deploying Delights
 
-The SPA and the API deploy separately:
+Three deploy pipelines, one per repo:
 
 ```
 browser
-  ├─ https://nezia.app        CloudFront ── S3 (SPA build)          [delights-front]
-  ├─ https://api.nezia.app    Caddy ── backend ── postgres          [delights]
-  ├─ https://auth.nezia.app   Caddy ── keycloak ── postgres (kc db) [delights]
-  └─ https://mail.nezia.app   Caddy (basic auth) ── mailpit         [delights]
+  ├─ https://nezia.app        CloudFront ── S3 (SPA build)              [delights-front]
+  ├─ https://api.nezia.app    Caddy ── backend image ── postgres        [delights-back]
+  ├─ https://auth.nezia.app   Caddy ── keycloak ── postgres (kc db)     [delights]
+  └─ https://mail.nezia.app   Caddy (basic auth) ── mailpit             [delights]
 ```
 
-- **`delights-front`** builds the SPA in CI and syncs it to S3 + CloudFront.
-- **`delights`** runs the API stack as one docker-compose on a single VM; Caddy
-  is installed on the host (not in compose) and terminates TLS for `api`,
-  `auth` and `mail`.
+| Repo | Owns | Deploy |
+| --- | --- | --- |
+| `delights-back` | Rust API | builds the image, pushes to GHCR, pulls + restarts `backend` on the VM |
+| `delights-front` | SPA | builds, syncs to S3, invalidates CloudFront |
+| `delights` | VM infra: compose, Postgres, Keycloak, Mailpit, host Caddy | pulls images, `compose up`, reloads Caddy |
 
-Both deploy after their own `CI` workflow succeeds on `main`, plus a manual
-`workflow_dispatch`.
+Each runs after **its own** `CI` succeeds on `main`, plus `workflow_dispatch`.
+A backend change deploys the backend; it does not wait for anyone to touch this
+repo. The root repo's deploy never builds the backend — it only pulls the tag
+named in `.env`.
+
+`delights` pins the other two as submodules, so its CI tests exactly the commits
+that were recorded there. The pins are bookkeeping for tests, not for deploys.
 
 ## 1. SPA: S3 + CloudFront
 
@@ -71,7 +77,8 @@ is missing from the bundle, syncs `dist/`, invalidates CloudFront, then checks
 
 4. **Repo access** — the repos are private. Create a fine-grained PAT with
    read-only Contents access to `delights`, `delights-back` and
-   `delights-front`, then clone over HTTPS:
+   `delights-front`, plus **read:packages** so the VM can pull the backend
+   image. Then clone over HTTPS:
 
    ```sh
    git config --global url."https://<token>@github.com/".insteadOf "git@github.com:"
@@ -79,16 +86,24 @@ is missing from the bundle, syncs `dist/`, invalidates CloudFront, then checks
    git clone --recurse-submodules https://github.com/linhphandk/delights.git /srv/delights
    ```
 
-5. **Compose environment** — create `/srv/delights/.env`:
+5. **Image registry login** — the backend image is a private GHCR package:
+
+   ```sh
+   echo "<token>" | docker login ghcr.io -u <your-github-user> --password-stdin
+   ```
+
+   Make the package public instead and this step goes away.
+
+6. **Compose environment** — create `/srv/delights/.env`:
 
    ```sh
    cd /srv/delights
    cp deploy/.env.example .env
-   # DOMAIN, AUTH_DOMAIN, two random passwords
+   # DOMAIN, AUTH_DOMAIN, two random passwords, optional BACKEND_TAG
    chmod 600 .env
    ```
 
-6. **Caddy** — install from the official apt repo:
+7. **Caddy** — install from the official apt repo:
 
    ```sh
    sudo apt install -y debian-keyring debian-archive-keyring apt-transport-https curl
@@ -127,7 +142,7 @@ is missing from the bundle, syncs `dist/`, invalidates CloudFront, then checks
    sudo systemctl enable --now caddy
    ```
 
-7. **Deploy permissions** — `deploy.sh` pulls, rebuilds and reloads Caddy:
+8. **Deploy permissions** — `deploy.sh` pulls, restarts and reloads Caddy:
 
    ```sh
    echo "$USER ALL=(root) NOPASSWD: $(command -v systemctl) reload caddy" \
@@ -136,7 +151,7 @@ is missing from the bundle, syncs `dist/`, invalidates CloudFront, then checks
    sudo visudo -c
    ```
 
-8. **First deploy**:
+9. **First deploy**:
 
    ```sh
    ./deploy/deploy.sh
@@ -146,7 +161,20 @@ is missing from the bundle, syncs `dist/`, invalidates CloudFront, then checks
 
 ## 3. GitHub configuration
 
-**`delights` (API stack)** — after `CI` succeeds on `main`:
+**`delights-back` (image + deploy)** — after `CI` succeeds on `main`:
+
+| Kind | Name | Value |
+| --- | --- | --- |
+| secret | `DEPLOY_HOST` | VM hostname or IP |
+| secret | `DEPLOY_USER` | SSH user with docker access |
+| secret | `DEPLOY_SSH_KEY` | private key whose public half is on the VM |
+| variable | `PROD_API_URL` | `https://api.nezia.app` (fallback) |
+| variable | `DEPLOY_PATH` | `/srv/delights` (fallback) |
+
+It builds `ghcr.io/linhphandk/delights-back`, tags it `latest` and `sha-<short>`,
+then pulls and restarts only the `backend` service on the VM.
+
+**`delights` (infra)** — after `CI` succeeds on `main`:
 
 | Kind | Name | Value |
 | --- | --- | --- |
@@ -189,6 +217,22 @@ docker compose -f docker-compose.prod.yml restart backend
 sudo journalctl -u caddy -f
 ```
 
+**Backend versions** — every deploy keeps the previous images on disk. Roll
+back by pinning the tag that was published for that commit:
+
+```sh
+# .env
+BACKEND_TAG=sha-abc1234
+```
+
+```sh
+docker compose -f docker-compose.prod.yml pull backend
+docker compose -f docker-compose.prod.yml up -d --wait backend
+```
+
+While `BACKEND_TAG` is pinned, backend deploys pull that tag and change nothing;
+set it back to `latest` (or delete the line) to resume.
+
 **Mailpit** — until SES is wired, verification and reset mail lands here. It is
 exposed at `https://mail.nezia.app` behind HTTP basic auth:
 
@@ -221,8 +265,8 @@ docker run --rm -v delights_media_data:/media -v "$PWD":/backup alpine \
 when the realm does not exist yet. Later edits go through
 `https://auth.nezia.app/admin`, or require recreating the realm.
 
-**Caddy config changes** — commit `deploy/Caddyfile`; the next deploy reloads
-it. The env file stays on the VM.
+**Caddy config changes** — commit `deploy/Caddyfile`; the next infra deploy
+reloads it. The env file stays on the VM.
 
 ## Switching to SES later
 
@@ -232,5 +276,5 @@ it. The env file stays on the VM.
    credentials.
 3. Remove the `mailpit` service from `docker-compose.prod.yml`, the
    `mail.{$DOMAIN}` site from `deploy/Caddyfile`, and the two `MAILPIT_UI_*`
-   variables from `/etc/caddy/delights.env`, then redeploy the API stack.
+   variables from `/etc/caddy/delights.env`, then redeploy the infra stack.
 4. Send a test email from the console and confirm a real inbox receives it.

@@ -1,7 +1,8 @@
-name: Deploy API
+name: Deploy infra
 
-# Deploys the VM stack after the CI workflow on main is green, plus a manual
-# escape hatch. The SPA is deployed by delights-front's own workflow.
+# Deploys this repo's infrastructure: the VM's compose file, Postgres, Keycloak,
+# Mailpit and the host Caddyfile. The backend image is deployed by
+# `delights-back`, the SPA by `delights-front` — this workflow never builds them.
 on:
   workflow_run:
     workflows: ["CI"]
@@ -10,7 +11,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: deploy-production-api
+  group: deploy-production-infra
   cancel-in-progress: false
 
 permissions:
@@ -32,7 +33,7 @@ jobs:
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           script_stop: true
-          command_timeout: 45m
+          command_timeout: 20m
           script: |
             cd "${{ vars.DEPLOY_PATH || '/srv/delights' }}"
             ./deploy/deploy.sh
