@@ -1,6 +1,7 @@
 # Deploying Delights
 
-Three deploy pipelines, one per repo:
+Two pipelines deploy automatically, one per app repo; the VM's infrastructure is
+applied by hand:
 
 ```
 browser
@@ -12,17 +13,14 @@ browser
 
 | Repo | Owns | Deploy |
 | --- | --- | --- |
-| `delights-back` | Rust API | builds the image, pushes to GHCR, pulls + restarts `backend` on the VM |
-| `delights-front` | SPA | builds, syncs to S3, invalidates CloudFront |
-| `delights` | VM infra: compose, Postgres, Keycloak, Mailpit, host Caddy | pulls images, `compose up`, reloads Caddy |
+| `delights-back` | Rust API | on green `main`: build image, push to GHCR, pull + restart `backend` on the VM |
+| `delights-front` | SPA | on green `main`: build, sync to S3, invalidate CloudFront |
+| `delights` | VM infra: compose, Postgres, Keycloak, Mailpit, host Caddy | by hand: `./deploy/deploy.sh` on the VM |
 
-Each runs after **its own** `CI` succeeds on `main`, plus `workflow_dispatch`.
-A backend change deploys the backend; it does not wait for anyone to touch this
-repo. The root repo's deploy never builds the backend — it only pulls the tag
-named in `.env`.
-
-`delights` pins the other two as submodules, so its CI tests exactly the commits
-that were recorded there. The pins are bookkeeping for tests, not for deploys.
+A backend change deploys the backend by itself. This repo has no deploy
+workflow: its changes are rare, and they are applied when you SSH in and run
+the script. This repo's only workflow is CI, which boots the whole stack and
+runs the Playwright suite against the pinned submodules.
 
 ## 1. SPA: S3 + CloudFront
 
@@ -78,12 +76,13 @@ is missing from the bundle, syncs `dist/`, invalidates CloudFront, then checks
 4. **Repo access** — the repos are private. Create a fine-grained PAT with
    read-only Contents access to `delights`, `delights-back` and
    `delights-front`, plus **read:packages** so the VM can pull the backend
-   image. Then clone over HTTPS:
+   image. Then clone this repo over HTTPS (no submodules — the VM never builds
+   from source):
 
    ```sh
    git config --global url."https://<token>@github.com/".insteadOf "git@github.com:"
    sudo mkdir -p /srv/delights && sudo chown "$USER" /srv/delights
-   git clone --recurse-submodules https://github.com/linhphandk/delights.git /srv/delights
+   git clone https://github.com/linhphandk/delights.git /srv/delights
    ```
 
 5. **Image registry login** — the backend image is a private GHCR package:
@@ -114,8 +113,7 @@ is missing from the bundle, syncs `dist/`, invalidates CloudFront, then checks
    sudo apt update && sudo apt install -y caddy
    ```
 
-   Point Caddy at the repo's config (the deploy script reloads it after each
-   `git pull`):
+   Point Caddy at the repo's config:
 
    ```sh
    sudo ln -sf /srv/delights/deploy/Caddyfile /etc/caddy/Caddyfile
@@ -142,7 +140,7 @@ is missing from the bundle, syncs `dist/`, invalidates CloudFront, then checks
    sudo systemctl enable --now caddy
    ```
 
-8. **Deploy permissions** — `deploy.sh` pulls, restarts and reloads Caddy:
+8. **Deploy permissions** — `deploy.sh` reloads Caddy:
 
    ```sh
    echo "$USER ALL=(root) NOPASSWD: $(command -v systemctl) reload caddy" \
@@ -161,10 +159,9 @@ is missing from the bundle, syncs `dist/`, invalidates CloudFront, then checks
 
 ## 3. GitHub configuration
 
-Both VM-deploying repos authenticate with a plain `ssh` step: the workflow
-writes `DEPLOY_SSH_KEY` to a file, pins the host key from `DEPLOY_KNOWN_HOSTS`,
-then runs from the clone at `DEPLOY_PATH`. Generate the host-key line once on
-your laptop:
+The backend's deploy authenticates with a plain `ssh` step: the workflow writes
+`DEPLOY_SSH_KEY` to a file, pins the host key from `DEPLOY_KNOWN_HOSTS`, then
+runs from the clone at `DEPLOY_PATH`. Generate the host-key line once:
 
 ```sh
 ssh-keyscan -H <vm-ip> 2>/dev/null
@@ -188,18 +185,6 @@ the VM is rebuilt (or after rotating its host keys), or every deploy fails with
 It builds `ghcr.io/linhphandk/delights-back`, tags it `latest` and `sha-<short>`,
 then pulls and restarts only the `backend` service on the VM.
 
-**`delights` (infra)** — after `CI` succeeds on `main`:
-
-| Kind | Name | Value |
-| --- | --- | --- |
-| secret | `DEPLOY_HOST` | VM hostname or IP |
-| secret | `DEPLOY_USER` | SSH user with docker access and the sudoers rule |
-| secret | `DEPLOY_SSH_KEY` | private key whose public half is on the VM |
-| secret | `DEPLOY_KNOWN_HOSTS` | `ssh-keyscan -H <vm>` output |
-| variable | `PROD_API_URL` | `https://api.nezia.app` (fallback) |
-| variable | `PROD_AUTH_URL` | `https://auth.nezia.app` (fallback) |
-| variable | `DEPLOY_PATH` | `/srv/delights` (fallback) |
-
 **`delights-front` (SPA)** — after `CI` succeeds on `main`:
 
 | Kind | Name | Value |
@@ -212,9 +197,6 @@ then pulls and restarts only the `backend` service on the VM.
 | variable | `PROD_AUTH_URL` | `https://auth.nezia.app` (fallback) |
 | variable | `PROD_SITE_URL` | `https://nezia.app` (fallback) |
 | variable | `AWS_REGION` | `eu-central-1` (fallback) |
-
-The VM needs the PAT from above so `deploy.sh` can pull the root repo and its
-submodules. Rotate it when it expires.
 
 ## CORS
 
@@ -231,6 +213,17 @@ docker compose -f docker-compose.prod.yml logs -f backend
 docker compose -f docker-compose.prod.yml restart backend
 sudo journalctl -u caddy -f
 ```
+
+**Infra changes** — compose, Caddyfile, realm or init SQL changes land in
+`main`, then:
+
+```sh
+ssh <user>@<vm>
+cd /srv/delights && ./deploy/deploy.sh
+```
+
+The script pulls `main`, pulls images, restarts what changed and reloads Caddy.
+It never builds anything.
 
 **Backend versions** — every deploy keeps the previous images on disk. Roll
 back by pinning the tag that was published for that commit:
@@ -280,8 +273,8 @@ docker run --rm -v delights_media_data:/media -v "$PWD":/backup alpine \
 when the realm does not exist yet. Later edits go through
 `https://auth.nezia.app/admin`, or require recreating the realm.
 
-**Caddy config changes** — commit `deploy/Caddyfile`; the next infra deploy
-reloads it. The env file stays on the VM.
+**Caddy config changes** — commit `deploy/Caddyfile`; the next
+`./deploy/deploy.sh` reloads it. The env file stays on the VM.
 
 ## Switching to SES later
 
@@ -291,5 +284,5 @@ reloads it. The env file stays on the VM.
    credentials.
 3. Remove the `mailpit` service from `docker-compose.prod.yml`, the
    `mail.{$DOMAIN}` site from `deploy/Caddyfile`, and the two `MAILPIT_UI_*`
-   variables from `/etc/caddy/delights.env`, then redeploy the infra stack.
+   variables from `/etc/caddy/delights.env`, then redeploy.
 4. Send a test email from the console and confirm a real inbox receives it.

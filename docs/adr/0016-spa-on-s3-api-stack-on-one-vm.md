@@ -8,7 +8,7 @@ Final shape:
 - **API stack** — backend, Postgres, Keycloak and a temporary Mailpit inbox as one docker-compose on a single VM, ports published only on `127.0.0.1`.
 - **Caddy** — installed on the VM, terminating TLS for `api.nezia.app`, `auth.nezia.app` and `mail.nezia.app`.
 - **Backend image** — `delights-back`'s GitHub Actions builds it, pushes it to GHCR, and pulls + restarts just the `backend` service on the VM.
-- **Deploys** — each repo deploys after its own `CI` succeeds on `main`: the frontend ships static files, the backend ships an image, the root repo applies the VM's compose/Caddy/Keycloak changes.
+- **Deploys** — `delights-front` and `delights-back` deploy automatically after their own `CI` succeeds on `main`; the VM's infra (compose, Caddy, Keycloak) is applied by hand with `./deploy/deploy.sh`, so this repo has no deploy workflow.
 
 Why: static SPA hosting is cheap, fast and cacheable, and it keeps the VM for stateful services only. Keeping the API stack in one compose preserves the original operational simplicity; Caddy on the host avoids a reverse-proxy container while still automating certificates. A registry image keeps the backend's deploy in the backend's repo instead of coupling it to a root commit.
 
@@ -26,7 +26,8 @@ Why: static SPA hosting is cheap, fast and cacheable, and it keeps the VM for st
 - Keycloak keeps its own hostname and database; the SPA's redirect URIs stay on `https://<domain>`, and Keycloak handles its own token-endpoint CORS.
 - Two deploy pipelines, one per repo. A frontend-only change never rebuilds Rust, and an API change never touches CloudFront.
 - The backend ships as a container image in GHCR, so the backend repo can deploy without a commit in this repo; the VM only pulls. Rollback is pinning `BACKEND_TAG` to a `sha-<short>` tag. The cost is a private package plus a registry login on the VM.
-- A root deploy pulls `latest` too, so pushing the root repo can move the backend forward to whatever its own CI last approved.
+- Infrastructure changes are not automatic. That is deliberate: they are rare, they can restart Keycloak or Postgres, and a human running `./deploy/deploy.sh` sees the result. The trade-off is that a merged infra PR is not live until someone applies it.
+- This repo keeps only CI (the integration suite over the pinned submodules), no deploy workflow.
 - The VM is a single failure domain for accounts, kits and media; backups of both databases and the media volume are an operational requirement from day one.
 - Mailpit is a temporary production inbox until SES is wired. Its UI is exposed at `mail.<domain>` only behind Caddy HTTP basic auth, because the mailbox contains live verification and reset links; the raw port stays on `127.0.0.1` as a tunnel fallback. Both the hostname and the service are removed when SES takes over.
 - Scaling later means a bigger VM or moving the API behind a load balancer; the SPA stays on CloudFront either way.
