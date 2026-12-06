@@ -1,0 +1,17 @@
+{
+	email {$ACME_EMAIL}
+}
+
+# SPA + API: the frontend nginx proxies /api, /health and /api-docs to the
+# backend, so Caddy only needs to terminate TLS and forward.
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy frontend:80
+}
+
+# Keycloak lives on its own hostname: the OIDC issuer baked into the SPA and
+# the backend is https://{$AUTH_DOMAIN}/realms/delights.
+{$AUTH_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy keycloak:8080
+}

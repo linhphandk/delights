@@ -1,0 +1,54 @@
+name: Deploy
+
+# Deploy only after the CI workflow on main is green, plus a manual escape
+# hatch. The VM pulls the same pins that CI tested and rebuilds the stack.
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      DOMAIN: ${{ vars.PROD_DOMAIN || 'nezia.app' }}
+      AUTH_DOMAIN: ${{ vars.PROD_AUTH_DOMAIN || 'auth.nezia.app' }}
+    steps:
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          script_stop: true
+          command_timeout: 45m
+          script: |
+            cd "${{ vars.DEPLOY_PATH || '/srv/delights' }}"
+            ./deploy/deploy.sh
+
+      - name: Smoke check
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 30); do
+            if curl -fsS "https://${DOMAIN}/health" >/dev/null \
+              && curl -fsS "https://${DOMAIN}/" >/dev/null \
+              && curl -fsS "https://${AUTH_DOMAIN}/realms/delights/.well-known/openid-configuration" >/dev/null; then
+              echo "site is live"
+              exit 0
+            fi
+            echo "attempt ${attempt}/30 not ready yet"
+            sleep 10
+          done
+          echo "smoke check failed: site did not come up" >&2
+          exit 1

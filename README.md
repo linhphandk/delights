@@ -31,4 +31,8 @@ npm run dev                                                                   # 
 
 Each repo gates its own checks (backend: rustfmt/clippy/cargo test; frontend: typecheck/vitest/build); this repo's CI boots the compose stack and runs the Playwright smoke test.
 
+## Deploy
+
+Production runs as one docker-compose stack on a single VM, behind Caddy with automatic TLS. See `docs/deploy.md` for the VM setup, secrets, automatic deploys and backups.
+
 The sub-repos are private, so this repo's CI clones them with a PAT stored as the `SUBMODULE_TOKEN` secret (fine-grained, Contents: read on delights-back and delights-front).

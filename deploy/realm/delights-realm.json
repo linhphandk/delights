@@ -1,0 +1,50 @@
+{
+  "realm": "delights",
+  "enabled": true,
+  "registrationAllowed": true,
+  "resetPasswordAllowed": true,
+  "smtpServer": {
+    "host": "mailpit",
+    "port": "1025",
+    "from": "noreply@nezia.app",
+    "fromDisplayName": "Delights",
+    "auth": "false",
+    "ssl": "false",
+    "starttls": "false"
+  },
+  "clients": [
+    {
+      "clientId": "delights-spa",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "redirectUris": [
+        "https://nezia.app/*"
+      ],
+      "webOrigins": [
+        "https://nezia.app"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "https://nezia.app/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "delights-spa audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "delights-spa",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "verifyEmail": false,
+  "passwordPolicy": "length(15) and notUsername(undefined) and notEmail(undefined)"
+}
