@@ -66,8 +66,8 @@ sudo systemctl status caddy
 - [ ] `./deploy/deploy.sh` succeeds
 
 ```sh
-curl -fsS http://127.0.0.1:8080/health                 # backend up
-curl -fsS http://127.0.0.1:8090/realms/delights         # keycloak up
+curl -fsS http://127.0.0.1:18080/health                # backend up
+curl -fsS http://127.0.0.1:18090/realms/delights        # keycloak up
 curl -fsS https://api.nezia.app/health                 # TLS + proxy
 curl -fsS https://auth.nezia.app/realms/delights/.well-known/openid-configuration
 curl -s -o /dev/null -w '%{http_code}\n' https://mail.nezia.app   # 401 without creds

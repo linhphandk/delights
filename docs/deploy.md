@@ -51,6 +51,11 @@ is missing from the bundle, syncs `dist/`, invalidates CloudFront, then checks
 
 ## 2. VM: API stack + host Caddy
 
+Production runs as the `delights-prod` compose project and publishes
+`127.0.0.1:18080` (backend), `:18090` (Keycloak) and `:18025` (Mailpit), so a
+dev stack can run on the same box without sharing containers or volumes.
+Caddy is the only thing bound to 80/443.
+
 ### One-time setup
 
 1. **DNS** — point the three API hostnames at the VM's public IPv4:
@@ -257,8 +262,8 @@ credentials like production admin credentials and rotate them if they leak.
 The SSH tunnel still works as a fallback:
 
 ```sh
-ssh -L 8025:127.0.0.1:8025 <user>@<vm>
-# open http://localhost:8025
+ssh -L 18025:127.0.0.1:18025 <user>@<vm>
+# open http://localhost:18025
 ```
 
 Real creators cannot verify their email until SES replaces Mailpit, so treat
