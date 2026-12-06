@@ -8,7 +8,7 @@ Danish nano and micro Creators have no simple, professional way to present thems
 
 ## Solution
 
-A free, Danish-language single-page web app where a Creator signs up with email and password, builds one Media Kit — Instagram and TikTok sections with handles, self-reported stats, audience demographics, content samples (image upload plus link to the original post), and an optional per-deliverable price list in DKK — and shares it at a memorable, handle-based public URL (`/@handle`). The kit exposes no email; contact happens through links to the Creator's public social profiles. The SPA talks to a Rust API backend through a typed client generated from its OpenAPI contract; authentication is Keycloak (self-hosted), the KitStore is Postgres behind the backend, and content-sample images are stored by the backend — all deployed together in one docker-compose.
+A free, Danish-language single-page web app where a Creator signs up with email and password, builds one Media Kit — Instagram and TikTok sections with handles, self-reported stats, audience demographics, content samples (image upload plus link to the original post), and an optional per-deliverable price list in DKK — and shares it at a memorable, handle-based public URL (`/media-kit/<handle>`). The kit exposes no email; contact happens through links to the Creator's public social profiles. The SPA talks to a Rust API backend through a typed client generated from its OpenAPI contract; authentication is Keycloak (self-hosted), the KitStore is Postgres behind the backend, and content-sample images are stored by the backend — all deployed together in one docker-compose.
 
 ## User Stories
 
@@ -64,7 +64,7 @@ A free, Danish-language single-page web app where a Creator signs up with email 
 
 - Greenfield: this spec *is* the prior art; the two seams below establish the patterns all later features must follow.
 - A good test observes external behavior only (what a user sees, or a pure function returns) — never component internals, no snapshot tests, no mocks of things we own.
-- **Seam 1 — E2E, Playwright against the full compose stack** (SPA build + Rust backend + Postgres + Keycloak with an imported realm): the golden path (signup → verify → build kit → upload image → publish → open `/@handle` logged-out and see the kit) plus the important side paths (handle collision error, reserved handle error, unknown handle "not found", unpublished kit hidden, unverified email cannot publish).
+- **Seam 1 — E2E, Playwright against the full compose stack** (SPA build + Rust backend + Postgres + Keycloak with an imported realm): the golden path (signup → verify → build kit → upload image → publish → open `/media-kit/<handle>` logged-out and see the kit) plus the important side paths (handle collision error, reserved handle error, unknown handle "not found", unpublished kit hidden, unverified email cannot publish).
 - **Seam 2 — pure unit tests on handle normalization, in Rust**: lowercase/strip/transliterate/reserved-word rules as plain input→output assertions (æøå cases explicitly included). No database, no mocks, runs in milliseconds.
 - Front-end component tests, where needed, follow the noshi-front conventions (Vitest + Testing Library + MSW against the orval client) — optional, never a substitute for the seams.
 - CI boots the compose stack and runs both seams; everything runs offline, no cloud credentials in CI.

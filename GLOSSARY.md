@@ -43,7 +43,7 @@ A **Creator**'s public, shareable page presenting their audience stats, content 
 _Avoid_: profile, portfolio, press kit
 
 **Handle**:
-A Media Kit's public URL name, shown as `/@handle` and chosen once by its Creator. Danish letters are kept as written; input outside the allowlist is rejected, never rewritten (ADR 0014).
+A Media Kit's public URL name, shown at `/media-kit/<handle>` and chosen once by its Creator. Danish letters are kept as written; input outside the allowlist is rejected, never rewritten (ADR 0014).
 _Avoid_: username, nickname
 
 **Pre-seeded Profile**:
