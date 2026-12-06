@@ -161,6 +161,19 @@ is missing from the bundle, syncs `dist/`, invalidates CloudFront, then checks
 
 ## 3. GitHub configuration
 
+Both VM-deploying repos authenticate with a plain `ssh` step: the workflow
+writes `DEPLOY_SSH_KEY` to a file, pins the host key from `DEPLOY_KNOWN_HOSTS`,
+then runs from the clone at `DEPLOY_PATH`. Generate the host-key line once on
+your laptop:
+
+```sh
+ssh-keyscan -H <vm-ip> 2>/dev/null
+```
+
+Paste the whole output into the `DEPLOY_KNOWN_HOSTS` secret. Regenerate it if
+the VM is rebuilt (or after rotating its host keys), or every deploy fails with
+`Host key verification failed`.
+
 **`delights-back` (image + deploy)** — after `CI` succeeds on `main`:
 
 | Kind | Name | Value |
@@ -168,6 +181,7 @@ is missing from the bundle, syncs `dist/`, invalidates CloudFront, then checks
 | secret | `DEPLOY_HOST` | VM hostname or IP |
 | secret | `DEPLOY_USER` | SSH user with docker access |
 | secret | `DEPLOY_SSH_KEY` | private key whose public half is on the VM |
+| secret | `DEPLOY_KNOWN_HOSTS` | `ssh-keyscan -H <vm>` output |
 | variable | `PROD_API_URL` | `https://api.nezia.app` (fallback) |
 | variable | `DEPLOY_PATH` | `/srv/delights` (fallback) |
 
@@ -181,6 +195,7 @@ then pulls and restarts only the `backend` service on the VM.
 | secret | `DEPLOY_HOST` | VM hostname or IP |
 | secret | `DEPLOY_USER` | SSH user with docker access and the sudoers rule |
 | secret | `DEPLOY_SSH_KEY` | private key whose public half is on the VM |
+| secret | `DEPLOY_KNOWN_HOSTS` | `ssh-keyscan -H <vm>` output |
 | variable | `PROD_API_URL` | `https://api.nezia.app` (fallback) |
 | variable | `PROD_AUTH_URL` | `https://auth.nezia.app` (fallback) |
 | variable | `DEPLOY_PATH` | `/srv/delights` (fallback) |

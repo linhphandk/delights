@@ -25,18 +25,29 @@ jobs:
     env:
       API_URL: ${{ vars.PROD_API_URL || 'https://api.nezia.app' }}
       AUTH_URL: ${{ vars.PROD_AUTH_URL || 'https://auth.nezia.app' }}
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/srv/delights' }}
     steps:
       - name: Deploy over SSH
-        uses: appleboy/ssh-action@v1.2.0
-        with:
-          host: ${{ secrets.DEPLOY_HOST }}
-          username: ${{ secrets.DEPLOY_USER }}
-          key: ${{ secrets.DEPLOY_SSH_KEY }}
-          script_stop: true
-          command_timeout: 20m
-          script: |
-            cd "${{ vars.DEPLOY_PATH || '/srv/delights' }}"
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          SSH_HOST: ${{ secrets.DEPLOY_HOST }}
+          SSH_USER: ${{ secrets.DEPLOY_USER }}
+          SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key \
+            -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            "$SSH_USER@$SSH_HOST" bash -s -- "$DEPLOY_PATH" <<'REMOTE'
+            set -euo pipefail
+            cd "$1"
             ./deploy/deploy.sh
+          REMOTE
 
       - name: Smoke check
         run: |
