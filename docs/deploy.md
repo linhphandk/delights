@@ -1,5 +1,8 @@
 # Deploying Delights
 
+> First time? Follow `docs/deploy-checklist.md` — same steps, ticked off in
+> order, with the command that proves each one.
+
 Two pipelines deploy automatically, one per app repo; the VM's infrastructure is
 applied by hand:
 
