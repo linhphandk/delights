@@ -2,18 +2,19 @@
 	email {$ACME_EMAIL}
 }
 
-# SPA + API: the frontend nginx proxies /api, /health and /api-docs to the
-# backend, so Caddy only needs to terminate TLS and forward.
-{$DOMAIN} {
+# Caddy runs on the host, not in compose. The API stack publishes its ports
+# on 127.0.0.1 only; the SPA is served by CloudFront from S3.
+
+api.{$DOMAIN} {
 	encode zstd gzip
-	reverse_proxy frontend:80
+	reverse_proxy 127.0.0.1:8080
 }
 
 # Keycloak lives on its own hostname: the OIDC issuer baked into the SPA and
 # the backend is https://{$AUTH_DOMAIN}/realms/delights.
 {$AUTH_DOMAIN} {
 	encode zstd gzip
-	reverse_proxy keycloak:8080
+	reverse_proxy 127.0.0.1:8090
 }
 
 # The temporary mail inbox is reachable from anywhere, but only behind HTTP
@@ -23,5 +24,5 @@ mail.{$DOMAIN} {
 	basic_auth {
 		{$MAILPIT_UI_USER} {$MAILPIT_UI_PASSWORD_HASH}
 	}
-	reverse_proxy mailpit:8025
+	reverse_proxy 127.0.0.1:8025
 }

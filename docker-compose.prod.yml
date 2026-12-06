@@ -1,42 +1,11 @@
 name: delights
 
-# Production: one docker-compose stack on a single VM. Caddy terminates TLS
-# for the SPA and Keycloak; everything else stays on the internal network.
-# Copy deploy/.env.example to .env and fill it before the first start.
+# Production API stack: one docker-compose on a single VM.
+# The SPA is built by CI and served from S3 + CloudFront; Caddy runs on the
+# host and terminates TLS for api./auth./mail. Only Caddy reaches these ports
+# (all published to 127.0.0.1). Copy deploy/.env.example to .env first.
 
 services:
-  caddy:
-    image: caddy:2.10-alpine
-    restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
-    environment:
-      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
-      AUTH_DOMAIN: ${AUTH_DOMAIN:?set AUTH_DOMAIN in .env}
-      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
-      MAILPIT_UI_USER: ${MAILPIT_UI_USER:?set MAILPIT_UI_USER in .env}
-      MAILPIT_UI_PASSWORD_HASH: ${MAILPIT_UI_PASSWORD_HASH:?set MAILPIT_UI_PASSWORD_HASH in .env}
-    volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    depends_on:
-      - frontend
-      - keycloak
-      - mailpit
-
-  frontend:
-    build:
-      context: ./frontend
-      args:
-        # Browser-reachable issuer, baked into the SPA at build time.
-        VITE_KEYCLOAK_URL: https://${AUTH_DOMAIN:?set AUTH_DOMAIN in .env}
-    restart: unless-stopped
-    depends_on:
-      backend:
-        condition: service_healthy
-
   backend:
     build: ./backend
     restart: unless-stopped
@@ -45,9 +14,13 @@ services:
       # Tokens carry the public issuer; the backend fetches keys internally.
       KEYCLOAK_ISSUER: https://${AUTH_DOMAIN:?set AUTH_DOMAIN in .env}/realms/delights
       KEYCLOAK_URL: http://keycloak:8080/realms/delights
+      # The SPA is on CloudFront, so browser calls are cross-origin.
+      CORS_ALLOWED_ORIGINS: https://${DOMAIN:?set DOMAIN in .env}
       MEDIA_DIR: /media
     volumes:
       - media_data:/media
+    ports:
+      - "127.0.0.1:8080:8080"
     depends_on:
       postgres:
         condition: service_healthy
@@ -92,6 +65,8 @@ services:
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD:?set KC_ADMIN_PASSWORD in .env}
     volumes:
       - ./deploy/realm:/opt/keycloak/data/import:ro
+    ports:
+      - "127.0.0.1:8090:8080"
     depends_on:
       postgres:
         condition: service_healthy
@@ -102,8 +77,8 @@ services:
       retries: 30
       start_period: 60s
 
-  # Temporary production inbox until SES is wired. Bound to localhost only:
-  # reach it through an SSH tunnel, never through Caddy.
+  # Temporary production inbox until SES is wired. Reached through Caddy at
+  # mail.<domain> behind basic auth, or an SSH tunnel on the raw port.
   mailpit:
     image: axllent/mailpit:v1.34.1
     restart: unless-stopped
@@ -114,7 +89,5 @@ services:
       - "127.0.0.1:8025:8025"
 
 volumes:
-  caddy_data:
-  caddy_config:
   postgres_data:
   media_data:

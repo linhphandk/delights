@@ -33,6 +33,6 @@ Each repo gates its own checks (backend: rustfmt/clippy/cargo test; frontend: ty
 
 ## Deploy
 
-Production runs as one docker-compose stack on a single VM, behind Caddy with automatic TLS. See `docs/deploy.md` for the VM setup, secrets, automatic deploys and backups.
+Production splits by repo: `delights-front` deploys the SPA to S3 + CloudFront; this repo deploys the API stack as one docker-compose on a single VM, with Caddy running on the host. See `docs/deploy.md` for AWS, the VM, secrets, automatic deploys and backups.
 
 The sub-repos are private, so this repo's CI clones them with a PAT stored as the `SUBMODULE_TOKEN` secret (fine-grained, Contents: read on delights-back and delights-front).

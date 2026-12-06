@@ -1,7 +1,7 @@
-name: Deploy
+name: Deploy API
 
-# Deploy only after the CI workflow on main is green, plus a manual escape
-# hatch. The VM pulls the same pins that CI tested and rebuilds the stack.
+# Deploys the VM stack after the CI workflow on main is green, plus a manual
+# escape hatch. The SPA is deployed by delights-front's own workflow.
 on:
   workflow_run:
     workflows: ["CI"]
@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: deploy-production
+  group: deploy-production-api
   cancel-in-progress: false
 
 permissions:
@@ -22,8 +22,8 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     env:
-      DOMAIN: ${{ vars.PROD_DOMAIN || 'nezia.app' }}
-      AUTH_DOMAIN: ${{ vars.PROD_AUTH_DOMAIN || 'auth.nezia.app' }}
+      API_URL: ${{ vars.PROD_API_URL || 'https://api.nezia.app' }}
+      AUTH_URL: ${{ vars.PROD_AUTH_URL || 'https://auth.nezia.app' }}
     steps:
       - name: Deploy over SSH
         uses: appleboy/ssh-action@v1.2.0
@@ -41,14 +41,14 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in $(seq 1 30); do
-            if curl -fsS "https://${DOMAIN}/health" >/dev/null \
-              && curl -fsS "https://${DOMAIN}/" >/dev/null \
-              && curl -fsS "https://${AUTH_DOMAIN}/realms/delights/.well-known/openid-configuration" >/dev/null; then
-              echo "site is live"
+            if curl -fsS "${API_URL}/health" >/dev/null \
+              && curl -fsS "${API_URL}/api-docs" >/dev/null \
+              && curl -fsS "${AUTH_URL}/realms/delights/.well-known/openid-configuration" >/dev/null; then
+              echo "API stack is live"
               exit 0
             fi
             echo "attempt ${attempt}/30 not ready yet"
             sleep 10
           done
-          echo "smoke check failed: site did not come up" >&2
+          echo "smoke check failed: API stack did not come up" >&2
           exit 1

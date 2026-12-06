@@ -1,26 +1,56 @@
 # Deploying Delights
 
-Phase 1 runs as **one docker-compose stack on a single VM** (ADR 0016): Caddy
-terminates TLS, the SPA and API are served from the same origin, and Postgres,
-Keycloak and Mailpit sit on the internal network.
+The SPA and the API deploy separately:
 
 ```
-internet ──443──> caddy ──> frontend (nginx) ──/api──> backend ──> postgres
-                     └────> keycloak ──> postgres (keycloak db)
-                                   └────> mailpit (SMTP, localhost inbox)
+browser
+  ├─ https://nezia.app        CloudFront ── S3 (SPA build)          [delights-front]
+  ├─ https://api.nezia.app    Caddy ── backend ── postgres          [delights]
+  ├─ https://auth.nezia.app   Caddy ── keycloak ── postgres (kc db) [delights]
+  └─ https://mail.nezia.app   Caddy (basic auth) ── mailpit         [delights]
 ```
 
-- App: `https://nezia.app`
-- Keycloak: `https://auth.nezia.app`
-- Mailpit: `127.0.0.1:8025` on the VM only — reach it through an SSH tunnel
+- **`delights-front`** builds the SPA in CI and syncs it to S3 + CloudFront.
+- **`delights`** runs the API stack as one docker-compose on a single VM; Caddy
+  is installed on the host (not in compose) and terminates TLS for `api`,
+  `auth` and `mail`.
 
-## One-time VM setup
+Both deploy after their own `CI` workflow succeeds on `main`, plus a manual
+`workflow_dispatch`.
 
-1. **DNS** — point both names at the VM's public IPv4:
+## 1. SPA: S3 + CloudFront
+
+Create these in AWS (region is yours; `eu-central-1` is the default in CI):
+
+1. **S3 bucket** — private, Block Public Access on. The bucket only exists as
+   a CloudFront origin; never enable static website hosting.
+2. **CloudFront distribution**:
+   - Origin: the bucket, using **Origin Access Control (OAC)**. Apply the
+     generated bucket policy so only the distribution can read it.
+   - Alternate domain name: `nezia.app`, with an ACME certificate requested in
+     **`us-east-1`** (CloudFront requirement) covering `nezia.app`.
+   - Default root object: `index.html`.
+   - Custom error responses: **403** and **404** → `/index.html`, HTTP 200.
+     This is what makes `/media-kit/<handle>` deep links work.
+   - Cache policy: `CachingOptimized` is fine; the deploy sets `Cache-Control`
+     on the objects themselves.
+3. **DNS** — `nezia.app` as an ALIAS/CNAME to the distribution domain.
+4. **GitHub (delights-front)** — secrets/variables from the table below.
+
+The workflow builds with `VITE_API_URL=https://api.nezia.app` and
+`VITE_KEYCLOAK_URL=https://auth.nezia.app`, refuses to deploy if the API URL
+is missing from the bundle, syncs `dist/`, invalidates CloudFront, then checks
+`/` and a deep link.
+
+## 2. VM: API stack + host Caddy
+
+### One-time setup
+
+1. **DNS** — point the three API hostnames at the VM's public IPv4:
 
    | Name | Type | Value |
    | --- | --- | --- |
-   | `nezia.app` | A | VM IP |
+   | `api.nezia.app` | A | VM IP |
    | `auth.nezia.app` | A | VM IP |
    | `mail.nezia.app` | A | VM IP |
 
@@ -33,16 +63,15 @@ internet ──443──> caddy ──> frontend (nginx) ──/api──> backe
    sudo ufw enable
    ```
 
-3. **Docker** — install Docker Engine + the compose plugin (Docker's official
-   install script or distro packages), then let the deploy user run it:
+3. **Docker** — install Docker Engine + the compose plugin, then:
 
    ```sh
    sudo usermod -aG docker "$USER"
    ```
 
-4. **Repo access** — the three repos are private. Create a fine-grained PAT
-   with read-only Contents access to `delights`, `delights-back` and
-   `delights-front`, then clone over HTTPS with it:
+4. **Repo access** — the repos are private. Create a fine-grained PAT with
+   read-only Contents access to `delights`, `delights-back` and
+   `delights-front`, then clone over HTTPS:
 
    ```sh
    git config --global url."https://<token>@github.com/".insteadOf "git@github.com:"
@@ -50,22 +79,64 @@ internet ──443──> caddy ──> frontend (nginx) ──/api──> backe
    git clone --recurse-submodules https://github.com/linhphandk/delights.git /srv/delights
    ```
 
-5. **Environment** — create the secrets file (never committed):
+5. **Compose environment** — create `/srv/delights/.env`:
 
    ```sh
    cd /srv/delights
    cp deploy/.env.example .env
-   # edit .env: ACME email, two random passwords, and the Mailpit UI hash
+   # DOMAIN, AUTH_DOMAIN, two random passwords
    chmod 600 .env
    ```
 
-   The Mailpit hash is generated once, locally:
+6. **Caddy** — install from the official apt repo:
 
    ```sh
-   docker run --rm caddy:2.10-alpine caddy hash-password --plaintext 'your-mailpit-password'
+   sudo apt install -y debian-keyring debian-archive-keyring apt-transport-https curl
+   curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' \
+     | sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+   curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' \
+     | sudo tee /etc/apt/sources.list.d/caddy-stable.list
+   sudo apt update && sudo apt install -y caddy
    ```
 
-6. **First deploy**:
+   Point Caddy at the repo's config (the deploy script reloads it after each
+   `git pull`):
+
+   ```sh
+   sudo ln -sf /srv/delights/deploy/Caddyfile /etc/caddy/Caddyfile
+   sudo cp deploy/caddy.env.example /etc/caddy/delights.env
+   sudo chmod 600 /etc/caddy/delights.env
+   # edit /etc/caddy/delights.env: domains, ACME email, Mailpit basic-auth hash
+   ```
+
+   Generate the Mailpit hash on any machine with Caddy:
+
+   ```sh
+   caddy hash-password --plaintext 'your-password'
+   ```
+
+   Load that file into the Caddy service:
+
+   ```sh
+   sudo mkdir -p /etc/systemd/system/caddy.service.d
+   sudo tee /etc/systemd/system/caddy.service.d/delights.conf >/dev/null <<'EOF'
+   [Service]
+   EnvironmentFile=/etc/caddy/delights.env
+   EOF
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now caddy
+   ```
+
+7. **Deploy permissions** — `deploy.sh` pulls, rebuilds and reloads Caddy:
+
+   ```sh
+   echo "$USER ALL=(root) NOPASSWD: $(command -v systemctl) reload caddy" \
+     | sudo tee /etc/sudoers.d/delights-caddy >/dev/null
+   sudo chmod 440 /etc/sudoers.d/delights-caddy
+   sudo visudo -c
+   ```
+
+8. **First deploy**:
 
    ```sh
    ./deploy/deploy.sh
@@ -73,26 +144,40 @@ internet ──443──> caddy ──> frontend (nginx) ──/api──> backe
 
    Caddy obtains certificates on first request; give DNS a few minutes.
 
-## Automatic deploys
+## 3. GitHub configuration
 
-`.github/workflows/deploy.yml` runs after the `CI` workflow succeeds on `main`:
-it SSHes to the VM, runs `deploy/deploy.sh` (pull pins → rebuild → wait for
-health), then smoke-checks the app, the SPA and the Keycloak discovery
-document. A failed smoke check fails the workflow.
-
-Configure these in the repository:
+**`delights` (API stack)** — after `CI` succeeds on `main`:
 
 | Kind | Name | Value |
 | --- | --- | --- |
 | secret | `DEPLOY_HOST` | VM hostname or IP |
-| secret | `DEPLOY_USER` | SSH user with docker access |
-| secret | `DEPLOY_SSH_KEY` | private key whose public half is in the VM's `authorized_keys` |
-| variable | `PROD_DOMAIN` | `nezia.app` (optional; this is the fallback) |
-| variable | `PROD_AUTH_DOMAIN` | `auth.nezia.app` (optional; this is the fallback) |
-| variable | `DEPLOY_PATH` | `/srv/delights` (optional; this is the fallback) |
+| secret | `DEPLOY_USER` | SSH user with docker access and the sudoers rule |
+| secret | `DEPLOY_SSH_KEY` | private key whose public half is on the VM |
+| variable | `PROD_API_URL` | `https://api.nezia.app` (fallback) |
+| variable | `PROD_AUTH_URL` | `https://auth.nezia.app` (fallback) |
+| variable | `DEPLOY_PATH` | `/srv/delights` (fallback) |
 
-The VM needs the PAT from step 4 so `deploy.sh` can pull the root repo and its
+**`delights-front` (SPA)** — after `CI` succeeds on `main`:
+
+| Kind | Name | Value |
+| --- | --- | --- |
+| secret | `AWS_ACCESS_KEY_ID` | IAM user able to write the bucket + invalidate the distribution |
+| secret | `AWS_SECRET_ACCESS_KEY` | its secret |
+| variable | `S3_BUCKET` | bucket name |
+| variable | `CLOUDFRONT_DISTRIBUTION_ID` | distribution id |
+| variable | `PROD_API_URL` | `https://api.nezia.app` (fallback) |
+| variable | `PROD_AUTH_URL` | `https://auth.nezia.app` (fallback) |
+| variable | `PROD_SITE_URL` | `https://nezia.app` (fallback) |
+| variable | `AWS_REGION` | `eu-central-1` (fallback) |
+
+The VM needs the PAT from above so `deploy.sh` can pull the root repo and its
 submodules. Rotate it when it expires.
+
+## CORS
+
+The backend allows browser calls from `https://${DOMAIN}` (set in the VM
+`.env`, wired into `CORS_ALLOWED_ORIGINS`). If you add `www.` or another
+origin, widen that variable; no other CORS configuration exists.
 
 ## Operations
 
@@ -101,12 +186,13 @@ cd /srv/delights
 docker compose -f docker-compose.prod.yml ps
 docker compose -f docker-compose.prod.yml logs -f backend
 docker compose -f docker-compose.prod.yml restart backend
+sudo journalctl -u caddy -f
 ```
 
-**Mailpit** — until SES is wired, every verification and reset email lands
-here. It is exposed at `https://mail.nezia.app` behind HTTP basic auth:
+**Mailpit** — until SES is wired, verification and reset mail lands here. It is
+exposed at `https://mail.nezia.app` behind HTTP basic auth:
 
-- user: `MAILPIT_UI_USER` from `.env`
+- user: `MAILPIT_UI_USER` from `/etc/caddy/delights.env`
 - password: the plaintext behind `MAILPIT_UI_PASSWORD_HASH`
 
 The mailbox holds live verification and password-reset links, so treat those
@@ -122,7 +208,7 @@ Real creators cannot verify their email until SES replaces Mailpit, so treat
 this deployment as private until then.
 
 **Backups** — the data lives in two named volumes. Dump **all** databases
-(`delights` and Keycloak's `keycloak`), not just the app's:
+(`delights` and Keycloak's `keycloak`):
 
 ```sh
 docker compose -f docker-compose.prod.yml exec -T postgres \
@@ -131,21 +217,20 @@ docker run --rm -v delights_media_data:/media -v "$PWD":/backup alpine \
   tar czf /backup/media-$(date +%F).tar.gz -C /media .
 ```
 
-**Updating** — merge to `main`; the Actions workflow deploys on green CI. To
-deploy by hand, run `./deploy/deploy.sh`.
-
 **Realm changes** — Keycloak imports `deploy/realm/delights-realm.json` only
-when the `delights` realm does not exist yet (first boot on an empty database).
-Later realm edits go through the admin console at
+when the realm does not exist yet. Later edits go through
 `https://auth.nezia.app/admin`, or require recreating the realm.
+
+**Caddy config changes** — commit `deploy/Caddyfile`; the next deploy reloads
+it. The env file stays on the VM.
 
 ## Switching to SES later
 
 1. Request SES production access and verify the sending domain.
-2. Update the realm's SMTP settings (Keycloak admin console at
-   `https://auth.nezia.app/admin`, Realm settings → Email) to the SES SMTP
-   endpoint, port 587, STARTTLS, with SES SMTP credentials.
-3. Remove the `mailpit` service and the `127.0.0.1:8025` binding from
-   `docker-compose.prod.yml`, remove the `mail.{$DOMAIN}` site and the two
-   `MAILPIT_UI_*` variables, then redeploy.
+2. Update the realm's SMTP settings (Keycloak admin console, Realm settings →
+   Email) to the SES SMTP endpoint, port 587, STARTTLS, with SES SMTP
+   credentials.
+3. Remove the `mailpit` service from `docker-compose.prod.yml`, the
+   `mail.{$DOMAIN}` site from `deploy/Caddyfile`, and the two `MAILPIT_UI_*`
+   variables from `/etc/caddy/delights.env`, then redeploy the API stack.
 4. Send a test email from the console and confirm a real inbox receives it.
