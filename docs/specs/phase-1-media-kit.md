@@ -58,7 +58,7 @@ A free, Danish-language single-page web app where a Creator signs up with email 
 - **No app-level email in Phase 1** — the only emails are Keycloak's (verification, password reset). Locally and in CI they are caught by **Mailpit**, an SMTP catch-all with a web inbox at `:8025`; production sends through **AWS SES** SMTP. Cost is negligible ($0.10/1,000 emails; free tier and account credits cover Phase 1). Launch tasks: request SES production access (sandbox until then, per sending region) and swap the realm's SMTP host and credentials — Keycloak's side is identical.
 - **Danish UI with externalized strings from day one**; adding an English locale must be a content change, not a code change.
 - Content samples: image stored in the MediaStorage plus an optional URL of the original post; per-kit caps on count and file size.
-- **Deployment**: backend + Postgres + Keycloak in one docker-compose on a small VPS; the SPA is built by **GitHub Actions** and deployed to **AWS S3** static hosting. CI (GitHub Actions) boots the compose stack for tests, then ships the SPA build on success.
+- **Deployment**: the SPA is built by GitHub Actions and served from S3 + CloudFront; the backend is built and pushed as an image by its own repo. This repo runs the rest of the API stack (Postgres, Keycloak, temporary Mailpit) as one docker-compose on a single VM, with Caddy installed on the host terminating TLS for `api.`, `auth.` and `mail.` (ADR 0016). CI boots the compose stack for tests; the app repos deploy on green `main`, and infra changes are applied by hand with `./deploy/deploy.sh`.
 
 ## Testing Decisions
 

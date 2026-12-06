@@ -1,0 +1,95 @@
+name: delights
+
+# Production API stack: one docker-compose on a single VM.
+# The SPA is built by CI and served from S3 + CloudFront; Caddy runs on the
+# host and terminates TLS for api./auth./mail. Only Caddy reaches these ports
+# (all published to 127.0.0.1). Copy deploy/.env.example to .env first.
+
+services:
+  # Built and pushed by delights-back's own workflow after its CI is green; the
+  # VM only ever pulls. Set BACKEND_TAG to a sha tag in .env to roll back.
+  backend:
+    image: ghcr.io/linhphandk/delights-back:${BACKEND_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://delights:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/delights
+      # Tokens carry the public issuer; the backend fetches keys internally.
+      KEYCLOAK_ISSUER: https://${AUTH_DOMAIN:?set AUTH_DOMAIN in .env}/realms/delights
+      KEYCLOAK_URL: http://keycloak:8080/realms/delights
+      # The SPA is on CloudFront, so browser calls are cross-origin.
+      CORS_ALLOWED_ORIGINS: https://${DOMAIN:?set DOMAIN in .env}
+      MEDIA_DIR: /media
+    volumes:
+      - media_data:/media
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: delights
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: delights
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./deploy/postgres-init.sql:/docker-entrypoint-initdb.d/10-keycloak.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U delights -d delights"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.3
+    restart: unless-stopped
+    command: ["start", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: delights
+      KC_DB_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      KC_HOSTNAME: https://${AUTH_DOMAIN:?set AUTH_DOMAIN in .env}
+      KC_PROXY_HEADERS: xforwarded
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_ADMIN_USER:?set KC_ADMIN_USER in .env}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD:?set KC_ADMIN_PASSWORD in .env}
+    volumes:
+      - ./deploy/realm:/opt/keycloak/data/import:ro
+    ports:
+      - "127.0.0.1:8090:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/9000'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  # Temporary production inbox until SES is wired. Reached through Caddy at
+  # mail.<domain> behind basic auth, or an SSH tunnel on the raw port.
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    restart: unless-stopped
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+    ports:
+      - "127.0.0.1:8025:8025"
+
+volumes:
+  postgres_data:
+  media_data:

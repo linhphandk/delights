@@ -1,0 +1,28 @@
+{
+	email {$ACME_EMAIL}
+}
+
+# Caddy runs on the host, not in compose. The API stack publishes its ports
+# on 127.0.0.1 only; the SPA is served by CloudFront from S3.
+
+api.{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8080
+}
+
+# Keycloak lives on its own hostname: the OIDC issuer baked into the SPA and
+# the backend is https://{$AUTH_DOMAIN}/realms/delights.
+{$AUTH_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8090
+}
+
+# The temporary mail inbox is reachable from anywhere, but only behind HTTP
+# basic auth: every message contains verification or reset links.
+mail.{$DOMAIN} {
+	encode zstd gzip
+	basic_auth {
+		{$MAILPIT_UI_USER} {$MAILPIT_UI_PASSWORD_HASH}
+	}
+	reverse_proxy 127.0.0.1:8025
+}
