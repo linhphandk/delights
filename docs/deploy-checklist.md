@@ -36,23 +36,31 @@ for h in api auth mail; do dig +short $h.nezia.app; done   # must print the VM I
 
 ## 3. VM base
 
-- [ ] UFW allows 22/80/443 only, enabled
+- [ ] Firewall: the EC2 security group (or UFW on Debian/Ubuntu) allows 22/80/443, nothing else
 - [ ] Docker Engine + compose plugin installed, user in the `docker` group
 - [ ] Repo cloned at `/srv/delights` (no submodules needed)
-- [ ] `docker login ghcr.io` with the PAT (or the package is public)
+- [ ] GHCR access works — **one** of:
+  - [ ] the `delights-back` package is **Public**: GitHub → your profile → Packages → `delights-back` → Package settings → Change visibility
+  - [ ] or it stays private and a classic PAT with `read:packages` is logged in:
+        `echo "$PAT" | docker login ghcr.io -u <user> --password-stdin`
+- [ ] `docker manifest inspect ghcr.io/linhphandk/delights-back:latest` prints a manifest
 - [ ] `cp deploy/.env.example .env`, filled, `chmod 600 .env`
+
+There is no Actions token on the VM — `GITHUB_TOKEN` only exists inside a
+workflow — so `compose pull` fails with `denied` until one of the GHCR rows
+above is true.
 
 ```sh
 docker compose version
-docker pull ghcr.io/linhphandk/delights-back:latest   # after the backend's first deploy
+docker manifest inspect ghcr.io/linhphandk/delights-back:latest >/dev/null && echo "image reachable"
 ```
 
 ## 4. Caddy on the host
 
-- [ ] Caddy installed from the apt repo
+- [ ] Caddy installed (apt repo on Debian/Ubuntu, static binary + systemd unit on Amazon Linux 2023 — `docs/deploy.md` §2.7)
 - [ ] `/etc/caddy/Caddyfile` symlinked to `/srv/delights/deploy/Caddyfile`
 - [ ] `/etc/caddy/delights.env` written (domains, ACME email, Mailpit hash), `chmod 600`
-- [ ] systemd drop-in with `EnvironmentFile=/etc/caddy/delights.env`, daemon reloaded
+- [ ] the unit loads that env file (`EnvironmentFile=` — in the unit or a drop-in)
 - [ ] `sudoers.d/delights-caddy` allows `systemctl reload caddy`
 - [ ] `sudo systemctl enable --now caddy`
 

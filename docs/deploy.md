@@ -61,7 +61,8 @@ is missing from the bundle, syncs `dist/`, invalidates CloudFront, then checks
    | `auth.nezia.app` | A | VM IP |
    | `mail.nezia.app` | A | VM IP |
 
-2. **Firewall** — allow SSH, HTTP and HTTPS only:
+2. **Firewall** — allow SSH, HTTP and HTTPS only. On EC2 that is the security
+   group; on Debian/Ubuntu with UFW:
 
    ```sh
    sudo ufw allow 22/tcp
@@ -88,13 +89,23 @@ is missing from the bundle, syncs `dist/`, invalidates CloudFront, then checks
    git clone https://github.com/linhphandk/delights.git /srv/delights
    ```
 
-5. **Image registry login** — the backend image is a private GHCR package:
+5. **Image registry access** — the backend image is a GHCR package. Pick one:
+
+   - **Public package** (simplest): GitHub → your profile → Packages →
+     `delights-back` → Package settings → Change visibility → Public. No login
+     on the VM.
+   - **Private package**: create a classic PAT with `read:packages` and log in:
+
+     ```sh
+     echo "<token>" | docker login ghcr.io -u <your-github-user> --password-stdin
+     ```
+
+   Then prove the VM can reach it — `GITHUB_TOKEN` from Actions does not exist
+   here, so this is the only check that matters:
 
    ```sh
-   echo "<token>" | docker login ghcr.io -u <your-github-user> --password-stdin
+   docker manifest inspect ghcr.io/linhphandk/delights-back:latest >/dev/null && echo reachable
    ```
-
-   Make the package public instead and this step goes away.
 
 6. **Compose environment** — create `/srv/delights/.env`:
 
@@ -105,7 +116,9 @@ is missing from the bundle, syncs `dist/`, invalidates CloudFront, then checks
    chmod 600 .env
    ```
 
-7. **Caddy** — install from the official apt repo:
+7. **Caddy** — install it.
+
+   On Debian/Ubuntu, from the apt repo:
 
    ```sh
    sudo apt install -y debian-keyring debian-archive-keyring apt-transport-https curl
@@ -116,7 +129,43 @@ is missing from the bundle, syncs `dist/`, invalidates CloudFront, then checks
    sudo apt update && sudo apt install -y caddy
    ```
 
-   Point Caddy at the repo's config:
+   On Amazon Linux 2023 there is no apt. Use the static release binary:
+
+   ```sh
+   VER=$(curl -fsSL https://api.github.com/repos/caddyserver/caddy/releases/latest \
+     | sed -n 's/.*"tag_name": "v\([0-9.]*\)".*/\1/p')
+   curl -fsSLO "https://github.com/caddyserver/caddy/releases/download/v${VER}/caddy_${VER}_linux_amd64.tar.gz"
+   tar xzf "caddy_${VER}_linux_amd64.tar.gz" caddy
+   sudo install -m 0755 caddy /usr/bin/caddy
+   sudo useradd --system --home /var/lib/caddy --create-home --shell /usr/sbin/nologin caddy
+   sudo install -d -m 0755 -o caddy -g caddy /var/lib/caddy /var/log/caddy
+   sudo tee /etc/systemd/system/caddy.service >/dev/null <<'EOF'
+   [Unit]
+   Description=Caddy
+   Documentation=https://caddyserver.com/docs/
+   After=network.target network-online.target
+   Requires=network-online.target
+
+   [Service]
+   Type=notify
+   User=caddy
+   Group=caddy
+   ExecStart=/usr/bin/caddy run --environ --config /etc/caddy/Caddyfile
+   ExecReload=/usr/bin/caddy reload --config /etc/caddy/Caddyfile --force
+   TimeoutStopSec=5s
+   LimitNOFILE=1048576
+   PrivateTmp=true
+   ProtectSystem=full
+   AmbientCapabilities=CAP_NET_BIND_SERVICE
+   EnvironmentFile=-/etc/caddy/delights.env
+
+   [Install]
+   WantedBy=multi-user.target
+   EOF
+   sudo systemctl daemon-reload
+   ```
+
+   Point Caddy at the repo's config and give it its environment:
 
    ```sh
    sudo ln -sf /srv/delights/deploy/Caddyfile /etc/caddy/Caddyfile
@@ -125,13 +174,14 @@ is missing from the bundle, syncs `dist/`, invalidates CloudFront, then checks
    # edit /etc/caddy/delights.env: domains, ACME email, Mailpit basic-auth hash
    ```
 
-   Generate the Mailpit hash on any machine with Caddy:
+   Generate the Mailpit hash with the installed binary:
 
    ```sh
    caddy hash-password --plaintext 'your-password'
    ```
 
-   Load that file into the Caddy service:
+   The Amazon Linux unit above already reads the env file. A packaged Debian
+   unit does not, so add a drop-in:
 
    ```sh
    sudo mkdir -p /etc/systemd/system/caddy.service.d
@@ -140,6 +190,11 @@ is missing from the bundle, syncs `dist/`, invalidates CloudFront, then checks
    EnvironmentFile=/etc/caddy/delights.env
    EOF
    sudo systemctl daemon-reload
+   ```
+
+   Then start it once DNS resolves (certificates are issued on demand):
+
+   ```sh
    sudo systemctl enable --now caddy
    ```
 
