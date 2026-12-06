@@ -27,7 +27,7 @@ Create these in AWS (region is yours; `eu-central-1` is the default in CI):
 2. **CloudFront distribution**:
    - Origin: the bucket, using **Origin Access Control (OAC)**. Apply the
      generated bucket policy so only the distribution can read it.
-   - Alternate domain name: `nezia.app`, with an ACME certificate requested in
+   - Alternate domain name: `nezia.app`, with an ACM certificate requested in
      **`us-east-1`** (CloudFront requirement) covering `nezia.app`.
    - Default root object: `index.html`.
    - Custom error responses: **403** and **404** → `/index.html`, HTTP 200.
