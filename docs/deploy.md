@@ -22,6 +22,7 @@ internet ──443──> caddy ──> frontend (nginx) ──/api──> backe
    | --- | --- | --- |
    | `nezia.app` | A | VM IP |
    | `auth.nezia.app` | A | VM IP |
+   | `mail.nezia.app` | A | VM IP |
 
 2. **Firewall** — allow SSH, HTTP and HTTPS only:
 
@@ -54,8 +55,14 @@ internet ──443──> caddy ──> frontend (nginx) ──/api──> backe
    ```sh
    cd /srv/delights
    cp deploy/.env.example .env
-   # edit .env: ACME email, two long random passwords
+   # edit .env: ACME email, two random passwords, and the Mailpit UI hash
    chmod 600 .env
+   ```
+
+   The Mailpit hash is generated once, locally:
+
+   ```sh
+   docker run --rm caddy:2.10-alpine caddy hash-password --plaintext 'your-mailpit-password'
    ```
 
 6. **First deploy**:
@@ -96,8 +103,15 @@ docker compose -f docker-compose.prod.yml logs -f backend
 docker compose -f docker-compose.prod.yml restart backend
 ```
 
-**Mailpit** — until SES is wired, every verification and reset email lands in
-the VM-local inbox. On your laptop:
+**Mailpit** — until SES is wired, every verification and reset email lands
+here. It is exposed at `https://mail.nezia.app` behind HTTP basic auth:
+
+- user: `MAILPIT_UI_USER` from `.env`
+- password: the plaintext behind `MAILPIT_UI_PASSWORD_HASH`
+
+The mailbox holds live verification and password-reset links, so treat those
+credentials like production admin credentials and rotate them if they leak.
+The SSH tunnel still works as a fallback:
 
 ```sh
 ssh -L 8025:127.0.0.1:8025 <user>@<vm>
@@ -131,6 +145,7 @@ Later realm edits go through the admin console at
 2. Update the realm's SMTP settings (Keycloak admin console at
    `https://auth.nezia.app/admin`, Realm settings → Email) to the SES SMTP
    endpoint, port 587, STARTTLS, with SES SMTP credentials.
-3. Remove the `mailpit` service from `docker-compose.prod.yml` and the
-   `127.0.0.1:8025` binding, then redeploy.
+3. Remove the `mailpit` service and the `127.0.0.1:8025` binding from
+   `docker-compose.prod.yml`, remove the `mail.{$DOMAIN}` site and the two
+   `MAILPIT_UI_*` variables, then redeploy.
 4. Send a test email from the console and confirm a real inbox receives it.

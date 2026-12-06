@@ -15,7 +15,7 @@ Why: one artifact to build and one place to look when something is down. Phase 1
 - Caddy is the only public entry point: ports 80/443; TLS certificates are automatic.
 - Keycloak has its own hostname (`auth.<domain>`) and its own database in the same Postgres instance.
 - The SPA and API share an origin, so there is no CORS configuration and no separate API hostname.
-- Mailpit is bound to `127.0.0.1` as a temporary production inbox until SES is wired; it must never be exposed publicly.
+- Mailpit is a temporary production inbox until SES is wired. Its UI is exposed at `mail.<domain>` only behind Caddy HTTP basic auth, because the mailbox contains live verification and reset links; the raw port stays bound to `127.0.0.1` as a tunnel fallback. Both the hostname and the service are removed when SES takes over.
 - Deploys are triggered by the `Deploy` GitHub Actions workflow after `CI` succeeds on `main`: SSH to the VM, pull the pinned commits, rebuild, then smoke-check the live URLs.
 - The VM needs read access to all three private repos (a fine-grained PAT) and holds the only copy of the database and media volumes — backups are an operational requirement from day one.
 - Scaling later means either a bigger VM or splitting the SPA/API out; neither requires changing domain code.

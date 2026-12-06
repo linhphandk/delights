@@ -15,3 +15,13 @@
 	encode zstd gzip
 	reverse_proxy keycloak:8080
 }
+
+# The temporary mail inbox is reachable from anywhere, but only behind HTTP
+# basic auth: every message contains verification or reset links.
+mail.{$DOMAIN} {
+	encode zstd gzip
+	basic_auth {
+		{$MAILPIT_UI_USER} {$MAILPIT_UI_PASSWORD_HASH}
+	}
+	reverse_proxy mailpit:8025
+}
