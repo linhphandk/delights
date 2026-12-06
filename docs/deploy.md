@@ -186,7 +186,9 @@ the VM is rebuilt (or after rotating its host keys), or every deploy fails with
 | variable | `DEPLOY_PATH` | `/srv/delights` (fallback) |
 
 It builds `ghcr.io/linhphandk/delights-back`, tags it `latest` and `sha-<short>`,
-then pulls and restarts only the `backend` service on the VM.
+then pulls and restarts only the `backend` service on the VM. Until the four
+secrets exist, the workflow still builds and publishes the image and fails at
+the deploy step with the list of missing secrets.
 
 **`delights-front` (SPA)** — after `CI` succeeds on `main`:
 

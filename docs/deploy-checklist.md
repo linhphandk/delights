@@ -110,6 +110,7 @@ curl -fsS https://nezia.app/media-kit/does-not-exist >/dev/null   # SPA fallback
 ## Red flags
 
 - `Host key verification failed` → regenerate `DEPLOY_KNOWN_HOSTS`
+- `missing secrets: DEPLOY_…` → the backend's SSH secrets are unset (step 6); the image is still published, so only that step needs a re-run
 - `pull access denied` for the backend image → the VM's GHCR login or PAT scope
 - `502` from `api.nezia.app` → backend container down: `compose logs backend`
-- Deploy API red but image pushed → only the SSH step failed; check the four secrets
+- Deploy API red but the image step green → only the SSH step failed; check the four secrets
