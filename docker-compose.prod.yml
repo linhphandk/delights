@@ -1,6 +1,8 @@
-name: delights
+name: delights-prod
 
 # Production API stack: one docker-compose on a single VM.
+# Its own compose project and host ports, so a dev stack can run on the same
+# box without adopting these containers or volumes.
 # The SPA is built by CI and served from S3 + CloudFront; Caddy runs on the
 # host and terminates TLS for api./auth./mail. Only Caddy reaches these ports
 # (all published to 127.0.0.1). Copy deploy/.env.example to .env first.
@@ -22,7 +24,7 @@ services:
     volumes:
       - media_data:/media
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:18080:8080"
     depends_on:
       postgres:
         condition: service_healthy
@@ -68,7 +70,7 @@ services:
     volumes:
       - ./deploy/realm:/opt/keycloak/data/import:ro
     ports:
-      - "127.0.0.1:8090:8080"
+      - "127.0.0.1:18090:8080"
     depends_on:
       postgres:
         condition: service_healthy
@@ -88,7 +90,7 @@ services:
       MP_SMTP_AUTH_ACCEPT_ANY: 1
       MP_SMTP_AUTH_ALLOW_INSECURE: 1
     ports:
-      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:18025:8025"
 
 volumes:
   postgres_data:
