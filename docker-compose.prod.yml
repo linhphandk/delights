@@ -28,8 +28,10 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      # Cold start: Keycloak spends ~45s importing the realm, and the backend
+      # gives up after 60s. Wait for its healthcheck, not just the container.
       keycloak:
-        condition: service_started
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
       interval: 10s
