@@ -8,10 +8,10 @@ applied by hand:
 
 ```
 browser
-  ├─ https://nezia.app        CloudFront ── S3 (SPA build)              [delights-front]
-  ├─ https://api.nezia.app    Caddy ── backend image ── postgres        [delights-back]
-  ├─ https://auth.nezia.app   Caddy ── keycloak ── postgres (kc db)     [delights]
-  └─ https://mail.nezia.app   Caddy (basic auth) ── mailpit             [delights]
+  ├─ https://nezia.app           CloudFront ── S3 (SPA build)          [delights-front]
+  ├─ https://test-api.nezia.app  Caddy ── backend image ── postgres     [delights-back]
+  ├─ https://test-auth.nezia.app Caddy ── keycloak ── postgres (kc db) [delights]
+  └─ https://test-mail.nezia.app Caddy (basic auth) ── mailpit         [delights]
 ```
 
 | Repo | Owns | Deploy |
@@ -44,8 +44,8 @@ Create these in AWS (region is yours; `eu-central-1` is the default in CI):
 3. **DNS** — `nezia.app` as an ALIAS/CNAME to the distribution domain.
 4. **GitHub (delights-front)** — secrets/variables from the table below.
 
-The workflow builds with `VITE_API_URL=https://api.nezia.app` and
-`VITE_KEYCLOAK_URL=https://auth.nezia.app`, refuses to deploy if the API URL
+The workflow builds with `VITE_API_URL=https://test-api.nezia.app` and
+`VITE_KEYCLOAK_URL=https://test-auth.nezia.app`, refuses to deploy if the API URL
 is missing from the bundle, syncs `dist/`, invalidates CloudFront, then checks
 `/` and a deep link.
 
@@ -57,9 +57,9 @@ is missing from the bundle, syncs `dist/`, invalidates CloudFront, then checks
 
    | Name | Type | Value |
    | --- | --- | --- |
-   | `api.nezia.app` | A | VM IP |
-   | `auth.nezia.app` | A | VM IP |
-   | `mail.nezia.app` | A | VM IP |
+   | `test-api.nezia.app` | A | VM IP |
+   | `test-auth.nezia.app` | A | VM IP |
+   | `test-mail.nezia.app` | A | VM IP |
 
 2. **Firewall** — allow SSH, HTTP and HTTPS only:
 
@@ -182,7 +182,7 @@ the VM is rebuilt (or after rotating its host keys), or every deploy fails with
 | secret | `DEPLOY_USER` | SSH user with docker access |
 | secret | `DEPLOY_SSH_KEY` | private key whose public half is on the VM |
 | secret | `DEPLOY_KNOWN_HOSTS` | `ssh-keyscan -H <vm>` output |
-| variable | `PROD_API_URL` | `https://api.nezia.app` (fallback) |
+| variable | `PROD_API_URL` | `https://test-api.nezia.app` (fallback) |
 | variable | `DEPLOY_PATH` | `/srv/delights` (fallback) |
 
 It builds `ghcr.io/linhphandk/delights-back`, tags it `latest` and `sha-<short>`,
@@ -198,8 +198,8 @@ the deploy step with the list of missing secrets.
 | secret | `AWS_SECRET_ACCESS_KEY` | its secret |
 | variable | `S3_BUCKET` | bucket name |
 | variable | `CLOUDFRONT_DISTRIBUTION_ID` | distribution id |
-| variable | `PROD_API_URL` | `https://api.nezia.app` (fallback) |
-| variable | `PROD_AUTH_URL` | `https://auth.nezia.app` (fallback) |
+| variable | `PROD_API_URL` | `https://test-api.nezia.app` (fallback) |
+| variable | `PROD_AUTH_URL` | `https://test-auth.nezia.app` (fallback) |
 | variable | `PROD_SITE_URL` | `https://nezia.app` (fallback) |
 | variable | `AWS_REGION` | `eu-central-1` (fallback) |
 
@@ -247,7 +247,7 @@ While `BACKEND_TAG` is pinned, backend deploys pull that tag and change nothing;
 set it back to `latest` (or delete the line) to resume.
 
 **Mailpit** — until SES is wired, verification and reset mail lands here. It is
-exposed at `https://mail.nezia.app` behind HTTP basic auth:
+exposed at `https://test-mail.nezia.app` behind HTTP basic auth:
 
 - user: `MAILPIT_UI_USER` from `/etc/caddy/delights.env`
 - password: the plaintext behind `MAILPIT_UI_PASSWORD_HASH`
@@ -276,7 +276,7 @@ docker run --rm -v delights_media_data:/media -v "$PWD":/backup alpine \
 
 **Realm changes** — Keycloak imports `deploy/realm/delights-realm.json` only
 when the realm does not exist yet. Later edits go through
-`https://auth.nezia.app/admin`, or require recreating the realm.
+`https://test-auth.nezia.app/admin`, or require recreating the realm.
 
 **Caddy config changes** — commit `deploy/Caddyfile`; the next
 `./deploy/deploy.sh` reloads it. The env file stays on the VM.
@@ -288,6 +288,6 @@ when the realm does not exist yet. Later edits go through
    Email) to the SES SMTP endpoint, port 587, STARTTLS, with SES SMTP
    credentials.
 3. Remove the `mailpit` service from `docker-compose.prod.yml`, the
-   `mail.{$DOMAIN}` site from `deploy/Caddyfile`, and the two `MAILPIT_UI_*`
+   `{$MAIL_DOMAIN}` site from `deploy/Caddyfile`, and the two `MAILPIT_UI_*`
    variables from `/etc/caddy/delights.env`, then redeploy.
 4. Send a test email from the console and confirm a real inbox receives it.

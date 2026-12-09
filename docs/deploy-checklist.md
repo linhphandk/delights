@@ -15,13 +15,13 @@ Legend: **VM** = the API host, **AWS** = the S3/CloudFront account.
 
 ## 1. DNS
 
-- [ ] `A api.nezia.app` → VM IP
-- [ ] `A auth.nezia.app` → VM IP
-- [ ] `A mail.nezia.app` → VM IP
+- [ ] `A test-api.nezia.app` → VM IP
+- [ ] `A test-auth.nezia.app` → VM IP
+- [ ] `A test-mail.nezia.app` → VM IP
 - [ ] `nezia.app` → CloudFront distribution (after step 2)
 
 ```sh
-for h in api auth mail; do dig +short $h.nezia.app; done   # must print the VM IP
+for h in test-api test-auth test-mail; do dig +short $h.nezia.app; done   # must print the VM IP
 ```
 
 ## 2. SPA: S3 + CloudFront (AWS)
@@ -68,9 +68,9 @@ sudo systemctl status caddy
 ```sh
 curl -fsS http://127.0.0.1:8080/health                 # backend up
 curl -fsS http://127.0.0.1:8090/realms/delights         # keycloak up
-curl -fsS https://api.nezia.app/health                 # TLS + proxy
-curl -fsS https://auth.nezia.app/realms/delights/.well-known/openid-configuration
-curl -s -o /dev/null -w '%{http_code}\n' https://mail.nezia.app   # 401 without creds
+curl -fsS https://test-api.nezia.app/health                 # TLS + proxy
+curl -fsS https://test-auth.nezia.app/realms/delights/.well-known/openid-configuration
+curl -s -o /dev/null -w '%{http_code}\n' https://test-mail.nezia.app   # 401 without creds
 ```
 
 ## 6. GitHub configuration
@@ -96,7 +96,7 @@ curl -fsS https://nezia.app/media-kit/does-not-exist >/dev/null   # SPA fallback
 ## 7. End to end
 
 - [ ] Sign up at `https://nezia.app`, land on a dashboard
-- [ ] Verification mail appears at `https://mail.nezia.app`
+- [ ] Verification mail appears at `https://test-mail.nezia.app`
 - [ ] Verify, then create the kit, upload a sample, publish
 - [ ] Open `/media-kit/<handle>` in a private window
 - [ ] Rollback rehearsal: set `BACKEND_TAG=sha-<older>` in `.env`, `compose pull backend && up -d backend`, confirm the old behaviour, then unpin
@@ -112,5 +112,5 @@ curl -fsS https://nezia.app/media-kit/does-not-exist >/dev/null   # SPA fallback
 - `Host key verification failed` → regenerate `DEPLOY_KNOWN_HOSTS`
 - `missing secrets: DEPLOY_…` → the backend's SSH secrets are unset (step 6); the image is still published, so only that step needs a re-run
 - `pull access denied` for the backend image → the VM's GHCR login or PAT scope
-- `502` from `api.nezia.app` → backend container down: `compose logs backend`
+- `502` from `test-api.nezia.app` → backend container down: `compose logs backend`
 - Deploy API red but the image step green → only the SSH step failed; check the four secrets
