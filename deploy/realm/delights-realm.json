@@ -20,14 +20,16 @@
       "protocol": "openid-connect",
       "standardFlowEnabled": true,
       "redirectUris": [
-        "https://nezia.app/*"
+        "https://nezia.app/*",
+        "https://portal.nezia.app/*"
       ],
       "webOrigins": [
-        "https://nezia.app"
+        "https://nezia.app",
+        "https://portal.nezia.app"
       ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "https://nezia.app/*"
+        "post.logout.redirect.uris": "https://nezia.app/*##https://portal.nezia.app/*"
       },
       "protocolMappers": [
         {
