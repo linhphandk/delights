@@ -19,7 +19,9 @@ services:
       KEYCLOAK_ISSUER: https://${AUTH_DOMAIN:?set AUTH_DOMAIN in .env}/realms/delights
       KEYCLOAK_URL: http://keycloak:8080/realms/delights
       # The SPA is on CloudFront, so browser calls are cross-origin.
-      CORS_ALLOWED_ORIGINS: https://${DOMAIN:?set DOMAIN in .env}
+      # Comma-separated. Defaults to the SPA origin; the app is served from
+      # portal.<domain> while <domain> itself is the marketing site.
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-https://${DOMAIN:?set DOMAIN in .env}}
       MEDIA_DIR: /media
     volumes:
       - media_data:/media
