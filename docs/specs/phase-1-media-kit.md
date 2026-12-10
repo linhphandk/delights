@@ -8,7 +8,7 @@ Danish nano and micro Creators have no simple, professional way to present thems
 
 ## Solution
 
-A free, Danish-language single-page web app where a Creator signs up with email and password, builds one Media Kit — Instagram and TikTok sections with handles, self-reported stats, audience demographics, content samples (image upload plus link to the original post), and an optional per-deliverable price list in DKK — and shares it at a memorable, handle-based public URL (`/media-kit/<handle>`). The kit exposes no email; contact happens through links to the Creator's public social profiles. The SPA talks to a Rust API backend through a typed client generated from its OpenAPI contract; authentication is Keycloak (self-hosted), the KitStore is Postgres behind the backend, and content-sample images are stored by the backend — all deployed together in one docker-compose.
+A free, English-by-default single-page web app (ADR 0017) where a Creator signs up with email and password, builds one Media Kit — Instagram and TikTok sections with handles, self-reported stats, audience demographics, content samples (image upload plus link to the original post), and an optional per-deliverable price list in DKK — and shares it at a memorable, handle-based public URL (`/media-kit/<handle>`). The kit exposes no email; contact happens through links to the Creator's public social profiles. The SPA talks to a Rust API backend through a typed client generated from its OpenAPI contract; authentication is Keycloak (self-hosted), the KitStore is Postgres behind the backend, and content-sample images are stored by the backend — all deployed together in one docker-compose.
 
 ## User Stories
 
@@ -41,8 +41,8 @@ A free, Danish-language single-page web app where a Creator signs up with email 
 27. As a Creator, I want clear validation feedback (invalid email, too-short password, oversized image), so that I am never confused by a silent failure.
 28. As a Creator, I want my uploaded images to persist between editing sessions, so that I never re-upload.
 29. As a Creator, I want sensible caps on image count and size, so that the platform stays fast and cheap.
-30. As a Creator, I want the interface in Danish, so that it feels like a Danish product.
-31. As a future user, I want all interface strings externalized, so that an English locale can be added later without rework.
+30. As a Creator, I want the interface in English by default, so that a Brand anywhere can read what I publish (ADR 0017); Danish strings stay available.
+31. As a future user, I want all interface strings externalized, so that another locale or a language switcher is a content change, not rework.
 32. As a Creator, I want my draft changes to go live when I re-publish, so that my kit stays current without a rebuild.
 
 ## Implementation Decisions
@@ -56,7 +56,7 @@ A free, Danish-language single-page web app where a Creator signs up with email 
 - **Handle allocation**: the founder's rule set decides validity (lowercase-only, explicit character allowlist, reserved words, length bounds — ADR 0014; the spec's original strip-and-transliterate rule was reversed there); uniqueness is enforced by a database constraint; allocation is first-come-first-served and runs transactionally in the backend so two simultaneous signups cannot both take a handle.
 - **Ports**: `KitStore` (persist kit, enforce handle uniqueness) — implemented by Postgres via Diesel in the backend's compose stack; `MediaStorage` (store content-sample images) — implemented by backend-served local storage, swappable to object storage later without touching the domain.
 - **No app-level email in Phase 1** — the only emails are Keycloak's (verification, password reset). Locally and in CI they are caught by **Mailpit**, an SMTP catch-all with a web inbox at `:8025`; production sends through **AWS SES** SMTP. Cost is negligible ($0.10/1,000 emails; free tier and account credits cover Phase 1). Launch tasks: request SES production access (sandbox until then, per sending region) and swap the realm's SMTP host and credentials — Keycloak's side is identical.
-- **Danish UI with externalized strings from day one**; adding an English locale must be a content change, not a code change.
+- **English UI by default, Danish available** (ADR 0017), with externalized strings from day one; adding a locale or a switcher must be a content change, not a code change.
 - Content samples: image stored in the MediaStorage plus an optional URL of the original post; per-kit caps on count and file size.
 - **Deployment**: the SPA is built by GitHub Actions and served from S3 + CloudFront; the backend is built and pushed as an image by its own repo. This repo runs the rest of the API stack (Postgres, Keycloak, temporary Mailpit) as one docker-compose on a single VM, with Caddy installed on the host terminating TLS for `api.`, `auth.` and `mail.` (ADR 0016). CI boots the compose stack for tests; the app repos deploy on green `main`, and infra changes are applied by hand with `./deploy/deploy.sh`.
 
@@ -75,7 +75,7 @@ A free, Danish-language single-page web app where a Creator signs up with email 
 - The claim flow and any profile pre-seeding (ADR 0005 — blocked on legal review).
 - Auto-imported stats or posts (ADR 0004 upgrade path).
 - Account deletion and data export (GDPR Art. 17 — **deliberately deferred by the founder; a known legal obligation from the first user, revisit before launch is advisable**).
-- App-level email sending, admin UIs, team accounts, English locale, chat/messaging, any vetting.
+- App-level email sending, admin UIs, team accounts, a language switcher or persisted locale preference (English ships by default — ADR 0017), chat/messaging, any vetting.
 
 ## Further Notes
 
