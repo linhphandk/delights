@@ -1,6 +1,6 @@
 # Issue tracker: Linear
 
-Issues and specs for this repo live in Linear: team **outcast** (key `OUT`), project **Delights — Phase 1: Media Kit tool** (`P-OUT-6`). Use the Linear MCP tools (the `tools.linear.*` surface) for all operations. Reference issues as `OUT-<number>`.
+Issues and specs for this repo live in Linear: team **outcast** (key `OUT`). Delights Phase 1 work goes to project **Delights — Phase 1: Media Kit tool** (`P-OUT-6`); the Waitlist Outreach POC has its own project, **Nezia — Waitlist Outreach POC** (`P-OUT-7`), whose description *is* the spec. Use the Linear MCP tools (the `tools.linear.*` surface) for all operations. Reference issues as `OUT-<number>`.
 
 ## Conventions
 
