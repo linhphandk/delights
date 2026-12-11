@@ -32,7 +32,9 @@ A Waitlist is an owned channel starting at signup, not a scoreboard. The spec ha
 
 The spec (Blocker 2) deletes the invented "Join 800+ creators" line but puts nothing in its place; the landing page then has no proof point at all.
 
-**Amendment:** the moshi-frontpage PR must also **replace** the proof: founder identity + name near the form, the working demo reel ("see a real kit built in 2 minutes"), and the honest live signup count once non-zero ("Join the first X creators" — real number only).
+**Amendment:** the moshi-frontpage PR must also **replace** the proof: the working demo reel ("see a real kit built in 2 minutes") and the honest live signup count once non-zero ("Join the first X creators" — real number only).
+
+**Override, 2026-12-11 (founder's call, recorded in OUT-183):** the page carries no founder identity or name. The demo reel and the honest live signup count are the proof points; the "founder identity + name near the form" requirement is dropped.
 
 ## Checklist for the applying agent
 
