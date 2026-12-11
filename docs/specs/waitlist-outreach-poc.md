@@ -14,31 +14,31 @@ A measured outreach campaign, plus one small standalone tool.
 
 **Funnel:** the nezia Instagram account warms up (bio, three posts, genuine comments on targets' posts), then DMs ~200 hand-picked Danish Creators in Danish, problem-first and honest. Every DM points at the live waitlist page **https://nezia.app**. Waitlist signups are counted; nothing points at the test-deployed app during the POC.
 
-**Scouting tool** (separate repo, Delights stack): a single-user pipeline tracker. The founder pastes handles found by hand (hashtags, location tags); the tool vets each handle's follower count through Instagram's official **Business Discovery** API and tracks it through states: `found → vetted → followed → DM'd → replied → waitlisted`. No scraping, no discovery automation, no public exposure.
+**Scouting records** (ADR 0020 — no app, no Meta calls): one table in **Postgres**, on the VM's existing instance, in a dedicated `scouting` database. Handles enter by hand (hashtag and location digging) and by **Heepsy free-tier export** (500/month, Denmark + follower filters) — the export carries each handle's follower count, so the 1k–50k vetting band rides the import. States: `found → vetted → followed → DM'd → replied → waitlisted`, operated with psql; the schema, views, and cheat-sheet live in `deploy/scouting/`. No scraping, no discovery automation, no public exposure.
 
 **Success criterion, fixed in advance:** ≥10 waitlist signups from ~200 DMs = the pitch works, continue to launch. ≤3 = fix the DM/offer, not the tooling.
 
 ## User Stories
 
 1. As a Founder, I want to paste an Instagram handle I found by hand, so that it enters the pipeline without scraping anything.
-2. As a Founder, I want the tool to fetch that handle's follower count via Business Discovery, so that I only spend DMs on Nano/Micro Creators (roughly 1k–50k followers).
+2. As a Founder, I want each handle's follower count imported from the Heepsy export, so that I only spend DMs on Nano/Micro Creators (roughly 1k–50k followers).
 3. As a Founder, I want handles outside the band flagged, so that I can skip them without deleting them.
 4. As a Founder, I want each record tagged with its source (hashtag, location, referral), so that I learn which sourcing method works.
 5. As a Founder, I want pipeline states `found → vetted → followed → DM'd → replied → waitlisted`, so that I never lose track of who is where.
 6. As a Founder, I want per-state counts on one screen, so that I can read funnel progress at a glance.
 7. As a Founder, I want a free-text note per Creator, so that the DM can reference something real from their profile.
-8. As a Founder, I want my Meta access token loaded from the environment, never committed, so that it cannot leak.
+8. ~~As a Founder, I want my Meta access token loaded from the environment, never committed, so that it cannot leak.~~ *(removed by ADR 0020: the POC makes no Meta API calls; Business Discovery moves to Phase 2)*
 9. As a Founder, I want to delete any record in one action, so that I can honor a deletion request immediately (GDPR).
 10. As a Founder, I want the DM variant recorded per Creator, so that I can read which pitch converts when results come in.
 
 ## Implementation Decisions
 
-- **Scope of stores:** one table — handle, follower count, source, state, variant, note, timestamps. No emails, no demographics, no exports. The tool is single-user and private; it never serves data publicly. The `variant` field (`A`/`B`) is set when a Creator moves to `DM'd`, so the most valuable POC result — which pitch converted — is readable per Creator.
-- **Vetting uses Business Discovery only** (an app token for the nezia professional account looking up one known username at a time). The Meta app runs in dev mode with the founder as its only user — no app review, no permissions audit, no third-party data vendor.
+- **Scope of stores:** one Postgres table (ADR 0020) — handle, follower count, source, state, variant, pain signal, disqualified, note, timestamps. No emails, no demographics, no exports. Single-user and private; it never serves data publicly. The `variant` field (`A`/`B`) is set when a Creator moves to `DM'd`, so the most valuable POC result — which pitch converted — is readable per Creator.
+- **Vetting rides the Heepsy export** (ADR 0020): follower counts arrive with the import and the 1k–50k band is a saved view. Business Discovery — the official-API check — is deferred to Phase 2, where verified stats are a product requirement; the POC makes no Meta API calls at all.
 - **Vetting gate — a pain signal, not just a follower count.** A record only advances to `vetted` with a pain signal noted: bio or post evidence of existing brand work ("DM for collabs" in the bio, brand mentions, #danskblogger / #danskinfluencer tags). A Creator in the band who never does brand work will never need a Media Kit; the pain signal is the buying evidence. The source field stays.
-- **Disqualifiers, stated rather than implied:** agencies and talent managers (they make kits for their talent), Brand accounts (not Creators), repost/meme accounts, non-Danish-content Creators, private accounts (Business Discovery cannot see them anyway).
-- **Seeds stay human.** Handles enter by paste; hashtag and location digging happen in the Instagram app, not in code. Heepsy's free tier (500 exports/month, Denmark + follower filters) is an allowed manual accelerator if hand-digging is too slow; paid discovery tiers are not.
-- **Stack:** the Delights stack (Rust/Diesel/axum backend, React SPA), chosen deliberately — building the Meta OAuth + Business Discovery path here rehearses the verified-stats import scheduled for Phase 2 (ADR 0004's upgrade path).
+- **Disqualifiers, stated rather than implied:** agencies and talent managers (they make kits for their talent), Brand accounts (not Creators), repost/meme accounts, non-Danish-content Creators, private accounts (absent from Heepsy exports and invisible to the official APIs anyway).
+- **Seeds stay human.** Hashtag and location digging happen in the Instagram app, not in code; Heepsy's free tier (500 exports/month, Denmark + follower filters) is the primary accelerator on top of hand-digging; paid discovery tiers are not.
+- **No stack (ADR 0020, superseding ADR 0018):** the tracker is a Postgres table on the instance already running on the VM — the schema and cheat-sheet live in `deploy/scouting/`, applied by hand. The Meta OAuth + Business Discovery learning the old ADR banked here moves to Phase 2, where it is a requirement rather than a rehearsal.
 - **Blocker 1 — waitlist backend.** The live page POSTs to `https://test-api.nezia.app/api/waitlist`, which currently returns **404**; the route exists in no repo we have. Redeploy it or replace it with a ~20-line endpoint. No DM goes out until one email survives the round trip.
 - **Blocker 2 — landing-page honesty (moshi-frontpage).** Before the first DM, one PR must: remove the invented "Join 800+ creators" line, drop "no email required", drop the "Generate PDF"/"connect YouTube" overpromises (Phase 1 ships a shareable kit page with self-reported Instagram/TikTok stats — say that), and stop sending the raw email to PostHog (`posthog.capture('button_clicked', {email})` → capture without the property). Fabricated counts are misleading commercial practice in the EU and poison trust with exactly the audience being courted. The removal must not leave the page proofless: pair it with founder identity + name near the form, the working demo reel ("see a real kit built in 2 minutes"), and the honest live signup count once non-zero ("Join the first X creators" — real number only).
 - **DMs:** 15–20 per day, in Danish, two drafted variants (below); the founder picks per-recipient or splits the batch 100/100. One follow-up per Creator maximum, with a new angle, never a bare nudge. No DM automation — Instagram bans it; sending is manual forever.
@@ -57,9 +57,7 @@ A measured outreach campaign, plus one small standalone tool.
 
 ## Testing Decisions
 
-- Greenfield, single-user internal tool: keep checks proportional.
-- **Seam 1 — pure unit tests on the band validator** (1k–50k boundaries, private/unknown accounts) and the state machine (legal transitions only, e.g. no `waitlisted` before `DM'd`).
-- **Seam 2 — one E2E check:** paste a handle → the record lands in `found` → the Business Discovery adapter is exercised against a recorded fixture, not the live API. CI stays offline.
+- No code ships, so no automated checks (ADR 0020). The rules the old seams guarded became schema and views: the band is the `band` view, the states are a CHECK constraint (typos impossible, ordering is the founder's discipline), per-state counts are the `pipeline` view.
 
 ## Out of Scope
 
@@ -73,6 +71,6 @@ A measured outreach campaign, plus one small standalone tool.
 ## Further Notes
 
 - Vocabulary follows `GLOSSARY.md` — **Creator**, not "influencer"; the POC targets **Nano and Micro Creators**, roughly 1k–100k followers, with the tool's vetting band set to 1k–50k.
-- ADRs are binding context: this spec relies on ADR 0004 (no API stats at v1) and ADR 0005 (no scraping) and adds nothing that contradicts either. The sourcing and tooling decisions here are recorded as ADRs 0017 and 0018.
+- ADRs are binding context: this spec relies on ADR 0004 (no API stats at v1) and ADR 0005 (no scraping) and adds nothing that contradicts either. The sourcing decision is ADR 0017 (amended by ADR 0020: vetting rides the Heepsy export); the tooling decision is ADR 0020 (a Postgres table, superseding ADR 0018).
 - The POC's result feeds the Phase 2 milestone decision (ADR 0003): ≥10 signups argues for launch investment; ≤3 sends the founder back to the offer, not the roadmap.
-- The scouting tool lives in its own repository (the founder's decision), reusing the stack conventions from `noshi-back`/`noshi-front` (ADR 0011).
+- The scouting records live in Postgres on the VM's existing instance (ADR 0020); the schema and the psql cheat-sheet are checked into `deploy/scouting/` and applied by hand. There is no scouting repository.
