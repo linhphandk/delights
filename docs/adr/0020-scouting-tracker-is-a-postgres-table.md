@@ -17,3 +17,11 @@ Why Postgres: it is already running, inside our custody (the GDPR stance keeps i
 - The CHECK constraint catches state typos, not ordering: an illegal jump (say `found` → `waitlisted`) is possible, and the founder's discipline is the state machine. If psql grates mid-campaign, a minimal UI is a later slice on the same data model — the schema is the durable part.
 - Phase 2 loses nothing: the Meta OAuth + Business Discovery path is still built once, where it ships in product.
 - Heepsy's free cap (500 exports/month) is generous against a 200-DM campaign; paid tiers remain excluded.
+
+## Amendment
+
+Within two days the founder tightened this decision twice, and the tooling half changed shape:
+
+1. **The schema is applied by the backend's migrations, not by hand** (2026-12-12). `scouting_creators` and its views live in the product's `delights` database as a delights-back Diesel migration (`0007_scouting_creators`), applied at boot — one migration mechanism, one backup, one deploy. The dedicated `scouting` database and the hand-applied SQL (`deploy/scouting/schema.sql`) are superseded; the psql cheat-sheet (`deploy/scouting/README.md`) remains, pointed at the product database.
+2. **The table tracks the Creator, not the pitch** (2026-12-11/12): the DM-variant column and the conversion view are dropped, along with the spec's 100/100 variant split. One row per Creator, Instagram handle only for now; a second channel arrives as a new column, never a second row.
+3. **Heepsy's free plan has no CSV export** (500 results/month; export starts at $89/mo): follower counts are read from search results or profiles and typed in. The `\copy` flow in the cheat-sheet applies to any CSV the founder brings (e.g. an Apify free run), not to Heepsy.
